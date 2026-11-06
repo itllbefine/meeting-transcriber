@@ -1,4 +1,4 @@
-# Interview recorder and transcriber
+# Meeting Transcriber
 
 ## Confirmed requirements
 
@@ -27,7 +27,7 @@
 3. **One offline ASR path.** Run a locally provisioned Faster-Whisper model on two short overlapping speech fixtures. Verify labels, ordering, overlap retention and a second run with original audio intact.
 4. **Transcript exports.** Check four formats against one fixture with overlap, Unicode, quotes and multiline text. Parse JSON/CSV and inspect SRT playback.
 5. **Model management and second engine.** Test interrupted download, local import, model switch, offline retry, language, prompt and translation settings. Exercise MLX on Apple silicon. Report unsupported engine/model combinations before decoding.
-6. **Windows capture.** Reuse the session contract and portable pipeline. Repeat recording gates on Windows including idle loopback, default-device changes and unplug. Before release on either OS, test sleep, disk exhaustion, Bluetooth format changes and an interview-length soak on supported routes.
+6. **Windows capture.** Reuse the session contract and portable pipeline. Repeat recording gates on Windows including idle loopback, default-device changes and unplug. Before release on either OS, test sleep, disk exhaustion, Bluetooth format changes and a meeting-length soak on supported routes.
 
 ## Risks to resolve in testing
 
