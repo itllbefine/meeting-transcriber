@@ -1,6 +1,6 @@
 # Project instructions
 
-- Read PROJECT_SPEC.md and PROJECT_STATUS.md before work. The current phase is planning. Wait for architecture agreement before writing application code.
+- Read PROJECT_SPEC.md and PROJECT_STATUS.md before work. Milestone 1 is authorized for macOS 15+ using Swift and ScreenCaptureKit. Complete and document the hardware gates before starting transcription.
 - Treat confirmed product requirements as firm. Keep proposals separate until agreed. Discuss changes affecting functionality, architecture, security, maintainability or scope. Resolve routine implementation details independently.
 - Work in small vertical milestones. Prefer established libraries, simple interfaces and OS-native capture. Keep platform details out of shared transcription and export logic.
 - Keep recordings and inference local, preserve source audio, and retain timing and overlap throughout processing. Use synthetic fixtures for automated tests. Keep personal recordings, model weights and generated sessions out of Git.

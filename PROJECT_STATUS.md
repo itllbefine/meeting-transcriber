@@ -1,11 +1,9 @@
-# Project status
+# Milestone 1 · 2026-11-06
 
-## Planning baseline · 2026-11-06
+**Implemented.** Terminal recording on macOS 15+ using Swift and ScreenCaptureKit. One Control-C stops both inputs and the live mix. Every session has a unique directory, 48 kHz stereo Float32 mic/system/mix CAFs and a JSON manifest. Default mono or stereo devices only. Mono is duplicated across stereo channels. The writer aligns packets on the stream clock, allows one second for late deliveries, fills gaps with silence and mixes each source at half gain. The manifest records format, default device IDs, first/last frame and gap/overlap counts. Sessions start incomplete and become complete only after all writers close.
 
-- Completed initial requirements, proposed stack, capture risks, milestone gates and project instructions. Primary references are in PROJECT_SPEC.md.
-- Architecture review pending. Decisions for review: macOS 15+ minimum and English translation target. The revised recording proof writes all three tracks live with one start/stop action. Sync clicks are a development test only.
-- MVP transcripts label Mic and System. Optional speaker labeling or voice separation within either saved track is deferred.
-- Implementation: planning documents only.
-- Automated tests: no application tests exist or have run.
-- Hardware verification: pending on both operating systems. Permission behavior from Terminal, clock alignment, route loss and recovery are open risks.
-- Next: record agreed decisions in PROJECT_SPEC.md, then implement only the Mac recording proof and run its automated and hardware gates.
+**Run.** From the repository, run `swift build` and then `.build/debug/meeting-recorder record`. Optionally pass an output directory after `record`. Default output is the Git-ignored recordings directory. Grant microphone and screen/system audio permissions to the launching app. Stop using Control-C. Use `afplay` with each CAF path to listen. On an abrupt kill, completed PCM writes can be read directly. Up to the last second can still be buffered. An interrupted write can leave different lengths at the tail. The incomplete manifest frame count is checkpointed every five seconds.
+
+**Automated verification.** Built on Apple silicon, macOS 26.6.2 with Swift 6.2.4. Ran `Tests/run.sh` with Command Line Tools alone. Checks cover delayed sources, gaps, overlap, boundaries, late/duplicate packets, 44.1/48 kHz PCM conversion, mix samples, open-ended CAF decoding before finalization, and a write to a closed file. CLI help smoke check passed.
+
+**Hardware verification pending.** Start with headphones: system-only playback, then mic-only speech, stop, inspect channel isolation and mix. Next run the 30-minute speaker-route click test and record device, OS, offsets and duration as specified in PROJECT_SPEC.md. Check denial, route loss and abrupt exit on real capture. Actual capture timing and Terminal privacy behavior remain unverified. No transcription or Windows backend yet.

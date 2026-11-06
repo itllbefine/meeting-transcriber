@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>local.meeting-transcriber.recorder</string>
+    <key>NSMicrophoneUsageDescription</key><string>Save the microphone track for the meeting you start recording.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>Save the system audio track for the meeting you start recording.</string>
+</dict>
+</plist>

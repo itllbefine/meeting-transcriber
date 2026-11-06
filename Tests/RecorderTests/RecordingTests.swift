@@ -1,0 +1,88 @@
+import AVFoundation
+
+private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
+    precondition(actual == expected, "Expected \(expected), got \(actual)")
+}
+
+@main struct RecordingTests {
+    static func testDelayedSourcesGapAndOverlapInMix() throws {
+        var t = Timeline()
+        try t.append(Packet(start: 0, stereo: [1,1,1,1]), from: .mic)
+        try t.append(Packet(start: 1, stereo: [-1,1]), from: .system)
+        try t.append(Packet(start: 3, stereo: [1,1]), from: .mic)
+        assertEqual(t.render(to: 2), [[1,1,1,1], [0,0,-1,1], [0.5,0.5,0,1]])
+        assertEqual(t.render(to: 4), [[0,0,1,1], [0,0,0,0], [0,0,0.5,0.5]])
+        assertEqual(t.health[.mic]?.missingFramesBetweenPackets, 1)
+        do { try t.append(Packet(start: 1, stereo: [1,1]), from: .mic); fatalError("accepted late packet") } catch is Failure {}
+    }
+
+    static func testPreOriginAndDuplicateFrames() throws {
+        var t = Timeline()
+        try t.append(Packet(start: -1, stereo: [9,9,1,1]), from: .mic)
+        try t.append(Packet(start: 0, stereo: [8,8,2,2]), from: .mic)
+        assertEqual(t.render(to: 2)[0], [1,1,2,2])
+    }
+
+    static func testUnfinalizedFilesArePlayable() throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let session = try Session(parent: parent)
+        try session.write([[0.25,-0.25], [0,0], [0.125,-0.125]])
+        for (index, name) in session.names.enumerated() {
+            let file = try AVAudioFile(forReading: session.directory.appendingPathComponent(name))
+            assertEqual(file.length, 1)
+            let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1)!
+            try file.read(into: buffer)
+            let expected: [Float] = [0.25,0,0.125]
+            assertEqual(buffer.floatChannelData![0][0], expected[index])
+            assertEqual(buffer.floatChannelData![1][0], -expected[index])
+        }
+        let manifest = try Data(contentsOf: session.directory.appendingPathComponent("session.json"))
+        precondition(String(decoding: manifest, as: UTF8.self).contains("incomplete"))
+        try session.close()
+    }
+
+    static func testPacketConversionAndWriterFailure() throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let session = try Session(parent: parent)
+        let capture = Capture(session)
+        capture.origin = CMClockGetTime(capture.clock)
+        for (hz, source) in [(44100, Source.mic), (48000, Source.system)] {
+            let count = hz / 10
+            let format = AVAudioFormat(standardFormatWithSampleRate: Double(hz), channels: 1)!
+            var block: CMBlockBuffer?
+            assertEqual(CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil,
+                blockLength: count * 4, blockAllocator: nil, customBlockSource: nil,
+                offsetToData: 0, dataLength: count * 4, flags: 0, blockBufferOut: &block), noErr)
+            let amplitudes = Array(repeating: Float(0.25), count: count)
+            amplitudes.withUnsafeBytes { bytes in
+                assertEqual(CMBlockBufferReplaceDataBytes(with: bytes.baseAddress!, blockBuffer: block!,
+                    offsetIntoDestination: 0, dataLength: bytes.count), noErr)
+            }
+            var buffer: CMSampleBuffer?
+            assertEqual(CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil,
+                dataBuffer: block!, formatDescription: format.formatDescription, sampleCount: count,
+                presentationTimeStamp: capture.origin, packetDescriptions: nil, sampleBufferOut: &buffer), noErr)
+            try capture.consume(buffer!, source: source)
+        }
+        let tracks = capture.timeline.render(to: 4800)
+        for track in tracks {
+            precondition(abs(track[2000] - 0.25) < 0.001 && abs(track[2001] - 0.25) < 0.001)
+        }
+        try session.write(tracks)
+        try session.close()
+        do {
+            try session.write(tracks)
+            fatalError("Expected closed writer to fail")
+        } catch { assertEqual(session.frames, 4800) }
+    }
+
+    static func main() throws {
+        try testDelayedSourcesGapAndOverlapInMix()
+        try testPreOriginAndDuplicateFrames()
+        try testUnfinalizedFilesArePlayable()
+        try testPacketConversionAndWriterFailure()
+        print("Recording checks passed.")
+    }
+}
