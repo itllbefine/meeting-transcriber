@@ -121,7 +121,30 @@ private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
         assertEqual(try Data(contentsOf: first.directory.appendingPathComponent("mic.caf")), original)
     }
 
+    static func testAutomaticTranscriptionLaunchAndSuppression() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = root.appendingPathComponent("session with spaces")
+        try Transcription.run(session: session, enabled: false, project: root)
+        precondition(!FileManager.default.fileExists(atPath: root.path))
+        let bin = root.appendingPathComponent(".venv/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let python = bin.appendingPathComponent("python")
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n".write(to: python, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: python.path)
+        try "".write(to: root.appendingPathComponent("transcribe.py"), atomically: true, encoding: .utf8)
+        try Transcription.run(session: session, enabled: true, project: root)
+        let arguments = try String(contentsOf: bin.appendingPathComponent("python.args"), encoding: .utf8)
+        assertEqual(arguments, root.appendingPathComponent("transcribe.py").path + "\ntranscribe\n" + session.path + "\n")
+        try "#!/bin/sh\nexit 7\n".write(to: python, atomically: true, encoding: .utf8)
+        do {
+            try Transcription.run(session: session, enabled: true, project: root)
+            fatalError("Expected transcription failure")
+        } catch is Failure {}
+    }
+
     static func main() throws {
+        try testAutomaticTranscriptionLaunchAndSuppression()
         try testTimestampCollisionPreservesRecording()
         testFeedbackStatesAndLevels()
         try testDelayedSourcesGapAndOverlapInMix()

@@ -13,20 +13,22 @@ final class StopFlag {
         do {
             var args = Array(CommandLine.arguments.dropFirst())
             let meters = args.contains("--meters")
-            args.removeAll { $0 == "--meters" }
+            let automaticTranscription = !args.contains("--no-transcribe")
+            args.removeAll { $0 == "--meters" || $0 == "--no-transcribe" }
             if args == ["--help"] || args.isEmpty {
-                print("Usage: meeting-recorder record [--meters] [output-directory]\nPress Control-C to finish. Default directory: recordings. Plain text is the default.\nDuring recording, type status, mic, system, off, or stop and press Return.")
+                print("Usage: meeting-recorder record [--meters] [--no-transcribe] [output-directory]\nPress Control-C to finish. Default directory: recordings. Plain text is the default.\nTranscription runs automatically after a successful stop; --no-transcribe skips it.\nDuring recording, type status, mic, system, off, or stop and press Return.")
                 return
             }
-            guard args.first == "record", args.count <= 2 else { throw Failure("Use meeting-recorder --help.") }
-            try await record(parent: URL(fileURLWithPath: args.count == 2 ? args[1] : "recordings"), meters: meters)
+            guard args.first == "record", args.count <= 2, !args.dropFirst().contains(where: { $0.hasPrefix("--") }) else { throw Failure("Use meeting-recorder --help.") }
+            let session = try await record(parent: URL(fileURLWithPath: args.count == 2 ? args[1] : "recordings"), meters: meters)
+            try Transcription.run(session: session, enabled: automaticTranscription)
         } catch {
-            FileHandle.standardError.write(Data("Recording error: \(error.localizedDescription)\n".utf8))
+            FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
             exit(1)
         }
     }
 
-    static func record(parent: URL, meters: Bool) async throws {
+    static func record(parent: URL, meters: Bool) async throws -> URL {
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw Failure("Allow Microphone access for the launching app in System Settings > Privacy & Security, then relaunch.")
         }
@@ -48,13 +50,18 @@ final class StopFlag {
                               configuration: config, delegate: sink)
         let stop = StopFlag()
         let signals = [SIGINT, SIGTERM].map { number in
-            signal(number, SIG_IGN)
+            let previous = signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
             source.setEventHandler { stop.stop() }
             source.resume()
-            return source
+            return (source, number, previous)
         }
-        defer { signals.forEach { $0.cancel() } }
+        defer {
+            for (source, number, previous) in signals {
+                source.cancel()
+                signal(number, previous)
+            }
+        }
         let commands = Commands()
         let visual = meters && isatty(STDOUT_FILENO) == 1 && isatty(STDIN_FILENO) == 1
         var tone: LevelTone?
@@ -143,6 +150,7 @@ final class StopFlag {
                 try session.report("complete", timeline: sink.timeline)
             }
             print("Saved \(session.frames) frames per track.")
+            return session.directory
         } catch {
             if running { try? await stream.stopCapture() }
             sink.callbacks.sync {}

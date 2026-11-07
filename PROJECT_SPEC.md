@@ -3,7 +3,7 @@
 ## Confirmed requirements
 
 - Deliver macOS first and design for Windows. A Terminal interface is acceptable. Provide visual recording confirmation and accessible feedback for blind users.
-- Produce synchronized microphone, system-output and combined audio tracks. Retain original recordings for retranscription. Name new session folders with the local system timestamp, adding a numeric suffix if that name already exists.
+- Produce synchronized microphone, system-output and combined audio tracks. Automatically transcribe after a successful recording stop unless --no-transcribe is passed. Retain original recordings for retranscription. Name new session folders with the local system timestamp, adding a numeric suffix if that name already exists.
 - Transcribe isolated sources independently. Merge timestamped segments chronologically with speaker labels and preserve simultaneous speech.
 - Support interchangeable local Faster-Whisper and MLX-Whisper engines where compatible, multilingual recognition, optional translation and contextual vocabulary prompts.
 - Allow explicit model selection, download and switching. Recording, transcription and TXT, JSON, SRT and CSV export must work offline after installation and model provisioning. No paid API or cloud processing.
