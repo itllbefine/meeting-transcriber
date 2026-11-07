@@ -8,16 +8,42 @@
 
 **First hardware capture · 2026-11-07.** User successfully recorded and stopped from Terminal. Session BE4CA826 contains 2,220,904 frames (46.269 seconds) in each file. Both sources contain nonzero audio, with no full-scale clipping. Mix samples match half mic plus half system within Float32 precision. Manifest reports zero internal packet gaps and overlaps. Input was mono 24 kHz, system stereo 48 kHz, converted to stereo 48 kHz. Device IDs 116/110; user reports AirPods and confirms all three tracks sound correct. Initial source data begins at 372 ms (mic) and 68 ms (system), padded with silence. This establishes successful capture and file alignment; acoustic timing and long-run drift still need measurement.
 
-**Remaining hardware verification.** Start with headphones: system-only playback, then mic-only speech, stop, inspect channel isolation and mix. Next run the 30-minute speaker-route click test and record device, OS, offsets and duration as specified in PROJECT_SPEC.md. Check denial, route loss and abrupt exit on real capture. Actual capture timing and privacy denial/relaunch behavior remain unverified. No transcription or Windows backend yet.
+**Remaining hardware verification.** Start with headphones: system-only playback, then mic-only speech, stop, inspect channel isolation and mix. Next run the 30-minute speaker-route click test and record device, OS, offsets and duration as specified in PROJECT_SPEC.md. Check denial, route loss and abrupt exit on real capture. Actual capture timing and privacy denial/relaunch behavior remain unverified. Windows capture remains pending.
 
 **Recording feedback · 2026-11-07.** Built and regression-tested. Run `.build/debug/meeting-recorder record --meters` for Mic/System/Mix bars and seconds written. Default output uses plain lines for screen readers. While recording, type a command and Return: `status` (or empty Return) reports capture state and written duration; `mic` or `system` plays five seconds of level tones; `off` ends monitoring; `stop` finishes the recording. Control-C also works. Both sources use the same pitch and cadence mapping. Quiet or absent/stale input gives 330 Hz beeps spaced 1.5 seconds apart; increasing level raises pitch toward 880 Hz and reduces the interval toward 0.25 seconds. The display refresh rate quantizes actual beep intervals. Status text distinguishes quiet buffers from missing buffers. Visual meters show WAITING or NO DATA for absent/stale sources. Mic/system levels reflect arriving buffers; mix levels reflect written audio, about one second behind capture.
 
 **Feedback validation.** Existing recording checks pass, plus checks for silence versus absent/stale buffers, clipping, numeric level calculation, meter saturation and pitch mapping. Build and CLI help passed. AirPods tone behavior, feedback exclusion from the system track, keyboard interaction with animated meters and VoiceOver usability still require real-device checks. Headphones reduce microphone pickup of feedback. Screen-reader speech is a separate process and may enter system capture. No accessibility conformance claim yet.
 
-**Next.** Short AirPods feedback test and VoiceOver keyboard test before Whisper integration. Longer recording and precise synchronization checks remain outstanding and may be deferred during development.
+**Deferred hardware work.** AirPods feedback exclusion and VoiceOver keyboard testing remain pending; the user subsequently authorized transcription. Longer recording and precise synchronization checks remain outstanding and may be deferred during development.
 
 **Meter input fix · 2026-11-07.** User found that meter redraws obscured commands after the first mic check. Meter mode now manages input echo, preserves a visible command prompt through redraws, supports Backspace/Control-U/Control-W, and limits output to terminal width. Plain mode retains native line editing. Pseudo-terminal regression passed repeated commands, slow typing, editing, arrow sequences, resizing, terminal restoration and plain piped input. Recording regression checks and build passed. A fresh hardware/VoiceOver check is still pending.
 
 **Tone refinement.** Unified mic/system pitch ranges at user request and added level-dependent spacing. Regression tests cover low/high boundaries, quiet and missing input, and increasing pitch/decreasing intervals. Build and existing terminal/recording checks passed. Perceptual confirmation on AirPods is pending.
 
 **Session names.** Replaced UUID recording folder names with local system timestamps. Directory creation reserves each name atomically and adds a numeric suffix if occupied. Collision preservation regression, recording/terminal checks and build passed.
+
+
+## First transcription milestone · 2026-11-07
+
+- Implemented Python CLI using Faster-Whisper 1.2.1, multilingual small, CPU int8, independent source decoding, VAD and word alignment for segment boundaries. Merge preserves source labels and overlapping start/end intervals. JSON and TXT are generated in a new timestamped transcripts subdirectory on every run.
+- Models are downloaded explicitly with a recorded repository revision. Inference uses local paths and offline hub mode. Source audio is read-only; result metadata records engine/dependency versions, settings and source hashes. Interrupted/failed runs retain incomplete state. Only completed version-1 recording sessions are accepted, including older UUID folders.
+- Local environment/model installed. Build-independent tests passed for overlap, Unicode, timestamp formatting, repeat runs, failure/retry, and preserving source bytes. Actual small-model decoding passed on a reference-speech CAF fixture with the System copy delayed one second, with Python socket connections blocked. A real AirPods session (meeting-2026-11-07_16-52-04) produced five merged segments. Human accuracy review pending.
+- PyAV 16.1.0 is pinned because newer PyAV removed an argument used by this Faster-Whisper version. Tested with Python 3.14.3 on Apple silicon. Installation dependency check passed. Models, recordings, results and virtual environment are Git-ignored.
+- Initial synthetic speech generation via macOS say returned empty audio in this environment; replaced that fixture with OpenAI Whisper's public tests/jfk.flac. Silence produced an empty transcript. Reference audio remains under ignored work/.
+- Deferred: model switching/MLX, translation, SRT/CSV, Windows and the outstanding recorder/accessibility hardware checks.
+
+Run from the repository:
+
+```sh
+# Initial setup on a fresh checkout (Python 3.11+)
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python transcribe.py download
+
+# Offline transcription; omit --language to detect each track's language
+.venv/bin/python transcribe.py transcribe recordings/meeting-2026-11-07_16-52-04 --language en
+# Optional vocabulary context: --prompt "Names and technical vocabulary."
+.venv/bin/python Tests/test_transcribe.py
+```
+
+Next: user reviews the generated TXT for recognition and timing. Add the remaining exporters in a separate milestone.

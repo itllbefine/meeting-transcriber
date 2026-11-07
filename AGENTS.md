@@ -1,6 +1,6 @@
 # Project instructions
 
-- Read PROJECT_SPEC.md and PROJECT_STATUS.md before work. Milestone 1 is authorized for macOS 15+ using Swift and ScreenCaptureKit. Complete and document the hardware gates before starting transcription.
+- Read PROJECT_SPEC.md and PROJECT_STATUS.md before work. Milestone 1 is authorized for macOS 15+ using Swift and ScreenCaptureKit. The user authorized the first Faster-Whisper transcription milestone with longer hardware and accessibility checks deferred. Keep those checks listed as pending.
 - Treat confirmed product requirements as firm. Keep proposals separate until agreed. Discuss changes affecting functionality, architecture, security, maintainability or scope. Resolve routine implementation details independently.
 - Work in small vertical milestones. Prefer established libraries, simple interfaces and OS-native capture. Keep platform details out of shared transcription and export logic.
 - Keep recordings and inference local, preserve source audio, and retain timing and overlap throughout processing. Use synthetic fixtures for automated tests. Keep personal recordings, model weights and generated sessions out of Git.

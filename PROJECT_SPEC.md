@@ -10,7 +10,7 @@
 
 ## Architecture
 
-Approved for Milestone 1: Terminal-launched Swift recorder on macOS 15+, ScreenCaptureKit and three live files. Later-platform and transcription decisions remain proposals.
+Approved for Milestone 1: Terminal-launched Swift recorder on macOS 15+, ScreenCaptureKit and three live files. The first Faster-Whisper transcription milestone is also approved, with the longer hardware/accessibility gates deferred. Later-platform and additional-engine decisions remain proposals.
 
 1. Start with a Terminal-launched Swift capture helper on macOS 15+. Use ScreenCaptureKit microphone and system audio outputs on one stream. Consume audio only and save no video. Prefer this over a virtual audio driver, which would add routing and installation work. Older macOS support would require evaluating a separate microphone path.
 2. Use a Python CLI (argparse) for portable session management, postprocessing and engine adapters. Introduce it after the capture proof. Exchange files and a small versioned JSON manifest across the process boundary. Keep audio callbacks and OS permissions inside the helper. Later implement a Windows helper using shared-mode WASAPI capture and render-endpoint loopback. Select a wrapper only if it exposes packet timestamps, device changes and discontinuities.

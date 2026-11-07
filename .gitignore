@@ -4,3 +4,6 @@
 work/
 outputs/
 recordings/
+.venv/
+models/
+__pycache__/
