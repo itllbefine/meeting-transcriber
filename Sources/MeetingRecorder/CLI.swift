@@ -56,12 +56,13 @@ final class StopFlag {
         }
         defer { signals.forEach { $0.cancel() } }
         let commands = Commands()
-        let visual = meters && isatty(STDOUT_FILENO) == 1
+        let visual = meters && isatty(STDOUT_FILENO) == 1 && isatty(STDIN_FILENO) == 1
         var tone: LevelTone?
         var monitored: Source?
         var monitorUntil = Date.distantPast
         var lastDisplay = Date.distantPast
         defer {
+            commands.restore()
             tone?.stop()
             if visual { print("") }
         }
@@ -76,7 +77,7 @@ final class StopFlag {
             running = true
             print("Recording to \(session.directory.path)\nPress Control-C to finish.")
             print("Type status, mic, system, off, or stop, then Return. Mic/system play five seconds of level tones; use headphones. Higher pitch means a stronger signal. Feedback may be audible in the microphone.")
-            commands.start()
+            try commands.start(visual: visual)
             while !stop.requested {
                 try await Task.sleep(nanoseconds: 100_000_000)
                 let snapshot = try sink.worker.sync { () -> (Int, [Source: Level], Level, Int) in
@@ -120,8 +121,7 @@ final class StopFlag {
                 if Date().timeIntervalSince(lastDisplay) >= 0.25 {
                     let mic = levels[.mic] ?? Level(), system = levels[.system] ?? Level()
                     if visual {
-                        print("\r\u{001B}[2K\(written / rate)s saved | Mic [\(mic.display(at: frame))] | Sys [\(system.display(at: frame))] | Mix [\(mix.display(at: frame))]", terminator: "")
-                        fflush(stdout)
+                        commands.render("\(written / rate)s saved | Mic [\(mic.display(at: frame))] | Sys [\(system.display(at: frame))] | Mix [\(mix.display(at: frame))]")
                     }
                     if let source = monitored { tone?.pulse(level: levels[source] ?? Level(), source: source, frame: frame) }
                     lastDisplay = Date()

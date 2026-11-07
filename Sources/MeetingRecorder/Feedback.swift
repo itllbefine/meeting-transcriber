@@ -29,24 +29,101 @@ struct Level {
     }
 }
 
-// Line commands preserve the terminal's normal editing and screen-reader navigation.
+// Plain mode keeps native line editing. Meter mode owns input echo so redraws
+// can preserve the command being typed on the same terminal line.
 final class Commands {
     private let lock = NSLock()
     private var pending = [String]()
-    func start() {
-        DispatchQueue.global().async {
-            while let line = readLine() {
-                self.lock.withLock {
-                    if self.pending.count < 16 { self.pending.append(line.lowercased().trimmingCharacters(in: .whitespaces)) }
+    private var savedTerminal: termios?
+    private(set) var draft = ""
+    private var escaping = false
+    private var escapeStarted = false
+
+    func start(visual: Bool = false) throws {
+        if visual {
+            var settings = termios()
+            guard tcgetattr(STDIN_FILENO, &settings) == 0 else {
+                throw Failure("Unable to read terminal settings.")
+            }
+            savedTerminal = settings
+            settings.c_lflag &= ~tcflag_t(ICANON | ECHO)
+            guard tcsetattr(STDIN_FILENO, TCSANOW, &settings) == 0 else {
+                throw Failure("Unable to configure terminal input.")
+            }
+        } else {
+            DispatchQueue.global().async {
+                while let line = readLine() {
+                    self.lock.withLock {
+                        if self.pending.count < 16 { self.pending.append(line.lowercased().trimmingCharacters(in: .whitespaces)) }
+                    }
                 }
             }
         }
     }
+
+    func restore() {
+        if var settings = savedTerminal {
+            tcsetattr(STDIN_FILENO, TCSANOW, &settings)
+            savedTerminal = nil
+        }
+    }
+    deinit { restore() }
+
     func take() -> [String] {
-        lock.withLock {
+        if savedTerminal != nil {
+            var descriptor = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+            // Bound work so pasted input cannot starve recording.
+            for _ in 0..<256 {
+                guard poll(&descriptor, 1, 0) > 0, descriptor.revents & Int16(POLLIN) != 0 else { break }
+                var byte: UInt8 = 0
+                guard read(STDIN_FILENO, &byte, 1) == 1 else { break }
+                accept(byte)
+            }
+        }
+        return lock.withLock {
             defer { pending.removeAll() }
             return pending
         }
+    }
+
+    private func accept(_ byte: UInt8) {
+        if escaping {
+            if !escapeStarted && (byte == 91 || byte == 79) {
+                escapeStarted = true
+            } else if !escapeStarted || (64...126).contains(byte) {
+                escaping = false
+            }
+            return
+        }
+        switch byte {
+        case 27:
+            escaping = true
+            escapeStarted = false
+        case 10, 13:
+            if pending.count < 16 { pending.append(draft.lowercased().trimmingCharacters(in: .whitespaces)) }
+            draft = ""
+        case 8, 127:
+            if !draft.isEmpty { draft.removeLast() }
+        case 21: draft = "" // Control-U
+        case 23: // Control-W
+            while draft.last == " " { draft.removeLast() }
+            while let last = draft.last, last != " " { draft.removeLast() }
+        case 18: break // Control-R redraws automatically
+        case 32...126:
+            if draft.count < 64 { draft.append(Character(UnicodeScalar(byte))) }
+        default: break
+        }
+    }
+
+    func render(_ meters: String) {
+        var size = winsize()
+        _ = ioctl(STDOUT_FILENO, TIOCGWINSZ, &size)
+        let width = max(1, Int(size.ws_col == 0 ? 80 : size.ws_col) - 1)
+        let prompt = " > " + draft
+        let available = max(0, width - prompt.count)
+        let line = String(meters.prefix(available)) + prompt
+        print("\r\u{001B}[2K" + String(line.suffix(width)), terminator: "")
+        fflush(stdout)
     }
 }
 
