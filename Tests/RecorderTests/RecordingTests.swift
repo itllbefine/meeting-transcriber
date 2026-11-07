@@ -104,7 +104,25 @@ private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
         assertEqual(level.display(at: rate * 3), "  NO DATA   ")
     }
 
+    static func testTimestampCollisionPreservesRecording() throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let start = Date(timeIntervalSince1970: 1794087000)
+        let first = try Session(parent: parent, started: start)
+        try first.write([[0.25, 0.25], [0, 0], [0.125, 0.125]])
+        try first.close()
+        let original = try Data(contentsOf: first.directory.appendingPathComponent("mic.caf"))
+        let second = try Session(parent: parent, started: start)
+        try second.close()
+        assertEqual(second.directory.lastPathComponent, first.directory.lastPathComponent + "-2")
+        precondition(first.directory.lastPathComponent.range(
+            of: #"^meeting-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$"#,
+            options: .regularExpression) != nil)
+        assertEqual(try Data(contentsOf: first.directory.appendingPathComponent("mic.caf")), original)
+    }
+
     static func main() throws {
+        try testTimestampCollisionPreservesRecording()
         testFeedbackStatesAndLevels()
         try testDelayedSourcesGapAndOverlapInMix()
         try testPreOriginAndDuplicateFrames()
