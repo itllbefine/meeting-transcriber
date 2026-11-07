@@ -2,7 +2,7 @@
 
 ## Confirmed requirements
 
-- Deliver macOS first and design for Windows. Provide a simple interface, preferably launched from Terminal.
+- Deliver macOS first and design for Windows. A Terminal interface is acceptable. Provide visual recording confirmation and accessible feedback for blind users.
 - Produce synchronized microphone, system-output and combined audio tracks. Retain original recordings for retranscription.
 - Transcribe isolated sources independently. Merge timestamped segments chronologically with speaker labels and preserve simultaneous speech.
 - Support interchangeable local Faster-Whisper and MLX-Whisper engines where compatible, multilingual recognition, optional translation and contextual vocabulary prompts.
@@ -18,6 +18,14 @@ Approved for Milestone 1: Terminal-launched Swift recorder on macOS 15+, ScreenC
 4. Decode each aligned source sequentially with one loaded local model. Carry segment times back to the session timeline. Stable-sort by start, source and sequence, retaining independent end times. Default labels are Mic and System. Multiple remote participants share the System label. Headphones reduce duplicated speech caused by acoustic bleed. Keep the source label on each segment. After the MVP, an optional local pass on saved Mic or System audio could add speaker labels within that source (diarization). Producing isolated audio for individual voices is a separate future possibility. Defer model selection for both.
 5. Default to Faster-Whisper on CPU. Offer MLX-Whisper on Apple silicon. Catalog entries identify engine-specific weights, revision, required assets, language and translation capabilities. Explicit download or local import provisions complete models including tokenizer assets. Resolve local paths during inference and report missing files. Record engine, model revision, language, task and prompt for each run in a new result directory. Start with Whisper speech-to-English translation on compatible models.
 6. Export all formats from the same segment records. Preserve both intervals in JSON, CSV and labeled TXT. Write overlapping labeled cues in SRT and test player behavior because simultaneous cue display varies.
+
+## Proposed recording feedback
+
+- Display labeled Mic, System and Mix level meters, elapsed recorded time and writer status. Use text labels alongside any colors.
+- Offer plain text output with stable lines for start, successful save and errors, plus an on-demand keyboard status command. Avoid repeated meter redraws in this mode.
+- Optional short start/stop/error sounds and spoken status on request. Report actual capture and writer progress. Distinguish quiet audio from missing input buffers or failed writes.
+- Test the full keyboard flow with VoiceOver in macOS Terminal, then NVDA on Windows. Sound feedback and screen reader speech may enter the system track or bleed into the microphone. Verify routing before promising clean recordings with feedback enabled.
+- Feedback design is proposed, implementation pending. Reference principle: accessible status updates without moving focus, as described in [W3C status-message guidance](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html). ARIA is web-specific; Terminal behavior requires direct assistive-technology testing.
 
 ## Proposed milestones and gates
 
