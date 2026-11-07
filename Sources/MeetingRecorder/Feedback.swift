@@ -19,9 +19,10 @@ struct Level {
         guard frame - lastFrame <= rate * 2 else { return "  NO DATA   " }
         return bar
     }
-    func toneFrequency(source: Source) -> Double {
-        let strength = min(1, max(0, (decibels + 60) / 60))
-        return (source == .mic ? 330.0 : 660.0) + strength * 220
+    func tone(at frame: Int) -> (frequency: Double, interval: Double) {
+        let recent = lastFrame.map { frame - $0 <= rate * 2 } ?? false
+        let strength = recent ? min(1, max(0, (decibels + 60) / 60)) : 0
+        return (330 + strength * 550, 1.5 - strength * 1.25)
     }
     var bar: String {
         let count = Int(min(12, max(0, (decibels + 60) / 5)))
@@ -133,15 +134,18 @@ final class LevelTone {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+    private var lastPulseFrame: Int?
     init() throws {
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         try engine.start()
         player.play()
     }
-    func pulse(level: Level, source: Source, frame: Int) {
-        guard let last = level.lastFrame, frame - last <= rate * 2 else { return }
-        let frequency = level.toneFrequency(source: source)
+    func pulse(level: Level, frame: Int) {
+        let cue = level.tone(at: frame)
+        if let last = lastPulseFrame, Double(frame - last) / Double(rate) < cue.interval { return }
+        lastPulseFrame = frame
+        let frequency = cue.frequency
         let count = 3840
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))!
         buffer.frameLength = buffer.frameCapacity

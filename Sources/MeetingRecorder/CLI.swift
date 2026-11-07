@@ -76,7 +76,7 @@ final class StopFlag {
             try await stream.startCapture()
             running = true
             print("Recording to \(session.directory.path)\nPress Control-C to finish.")
-            print("Type status, mic, system, off, or stop, then Return. Mic/system play five seconds of level tones; use headphones. Higher pitch means a stronger signal. Feedback may be audible in the microphone.")
+            print("Type status, mic, system, off, or stop, then Return. Mic/system play five seconds of level tones; use headphones. Both sources use the same tones: stronger audio gives higher, faster beeps. Feedback may be audible in the microphone.")
             try commands.start(visual: visual)
             while !stop.requested {
                 try await Task.sleep(nanoseconds: 100_000_000)
@@ -104,7 +104,7 @@ final class StopFlag {
                             tone = try LevelTone()
                             monitored = Source(rawValue: command)
                             monitorUntil = Date().addingTimeInterval(5)
-                            print("\(command) monitoring for five seconds. Quiet audio gives a low tone; missing buffers give no tone.")
+                            print("\(command) monitoring for five seconds. Quiet or missing input gives low, slow beeps. Stronger audio gives higher, faster beeps. Use status to check buffer delivery.")
                         } catch { tone = nil; monitored = nil; print("Monitoring unavailable: \(error.localizedDescription)") }
                     case "off":
                         tone?.stop(); tone = nil; monitored = nil
@@ -123,7 +123,7 @@ final class StopFlag {
                     if visual {
                         commands.render("\(written / rate)s saved | Mic [\(mic.display(at: frame))] | Sys [\(system.display(at: frame))] | Mix [\(mix.display(at: frame))]")
                     }
-                    if let source = monitored { tone?.pulse(level: levels[source] ?? Level(), source: source, frame: frame) }
+                    if let source = monitored { tone?.pulse(level: levels[source] ?? Level(), frame: frame) }
                     lastDisplay = Date()
                 }
             }
