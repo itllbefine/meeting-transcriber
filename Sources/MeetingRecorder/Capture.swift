@@ -25,6 +25,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     var origin = CMTime.zero
     var timeline = Timeline()
     var failure: Error?
+    var levels: [Source: Level] = [:]
+    var mixLevel = Level()
     private var lastReport = 0
 
     init(_ session: Session) { self.session = session }
@@ -97,13 +99,16 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         stereo.reserveCapacity(Int(converted.frameLength) * 2)
         for i in 0..<Int(converted.frameLength) { stereo.append(channels[0][i]); stereo.append(channels[1][i]) }
         try timeline.append(Packet(start: start, stereo: stereo), from: source)
+        levels[source, default: Level()].observe(stereo, frame: start + stereo.count / 2)
     }
 
     private var converters: [Source: AVAudioConverter] = [:]
 
     func flush(to end: Int) throws {
         while timeline.cursor < end {
-            try session.write(timeline.render(to: min(end, timeline.cursor + 4096)))
+            let tracks = timeline.render(to: min(end, timeline.cursor + 4096))
+            try session.write(tracks)
+            mixLevel.observe(tracks[2], frame: timeline.cursor)
         }
         if end - lastReport >= rate * 5 {
             try session.report("incomplete", timeline: timeline)

@@ -11,20 +11,22 @@ final class StopFlag {
 @main struct CLI {
     static func main() async {
         do {
-            let args = Array(CommandLine.arguments.dropFirst())
+            var args = Array(CommandLine.arguments.dropFirst())
+            let meters = args.contains("--meters")
+            args.removeAll { $0 == "--meters" }
             if args == ["--help"] || args.isEmpty {
-                print("Usage: meeting-recorder record [output-directory]\nPress Control-C to finish. Default directory: recordings")
+                print("Usage: meeting-recorder record [--meters] [output-directory]\nPress Control-C to finish. Default directory: recordings. Plain text is the default.\nDuring recording, type status, mic, system, off, or stop and press Return.")
                 return
             }
             guard args.first == "record", args.count <= 2 else { throw Failure("Use meeting-recorder --help.") }
-            try await record(parent: URL(fileURLWithPath: args.count == 2 ? args[1] : "recordings"))
+            try await record(parent: URL(fileURLWithPath: args.count == 2 ? args[1] : "recordings"), meters: meters)
         } catch {
             FileHandle.standardError.write(Data("Recording error: \(error.localizedDescription)\n".utf8))
             exit(1)
         }
     }
 
-    static func record(parent: URL) async throws {
+    static func record(parent: URL, meters: Bool) async throws {
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw Failure("Allow Microphone access for the launching app in System Settings > Privacy & Security, then relaunch.")
         }
@@ -53,6 +55,16 @@ final class StopFlag {
             return source
         }
         defer { signals.forEach { $0.cancel() } }
+        let commands = Commands()
+        let visual = meters && isatty(STDOUT_FILENO) == 1
+        var tone: LevelTone?
+        var monitored: Source?
+        var monitorUntil = Date.distantPast
+        var lastDisplay = Date.distantPast
+        defer {
+            tone?.stop()
+            if visual { print("") }
+        }
         var running = false
         do {
             try stream.addStreamOutput(sink, type: .audio, sampleHandlerQueue: sink.callbacks)
@@ -63,15 +75,60 @@ final class StopFlag {
             try await stream.startCapture()
             running = true
             print("Recording to \(session.directory.path)\nPress Control-C to finish.")
+            print("Type status, mic, system, off, or stop, then Return. Mic/system play five seconds of level tones; use headphones. Higher pitch means a stronger signal. Feedback may be audible in the microphone.")
+            commands.start()
             while !stop.requested {
                 try await Task.sleep(nanoseconds: 100_000_000)
-                try sink.worker.sync {
+                let snapshot = try sink.worker.sync { () -> (Int, [Source: Level], Level, Int) in
                     if let error = sink.failure { throw error }
                     guard try routes() == route else { throw Failure("Audio route changed. Start a new session.") }
                     let frame = try sink.position(CMClockGetTime(clock))
                     try sink.flush(to: max(0, frame - rate)) // one second of callback jitter allowance
+                    let result = (frame, sink.levels, sink.mixLevel, session.frames)
+                    if Date().timeIntervalSince(lastDisplay) >= 0.25 {
+                        for source in Source.allCases { sink.levels[source]?.peak = 0 }
+                        sink.mixLevel.peak = 0
+                    }
+                    return result
+                }
+                let (frame, levels, mix, written) = snapshot
+                for command in commands.take() {
+                    if visual { print("\r\u{001B}[2K", terminator: "") }
+                    switch command {
+                    case "status", "":
+                        print("Recording. \(written / rate) seconds written. Mic: \((levels[.mic] ?? Level()).state(at: frame)). System: \((levels[.system] ?? Level()).state(at: frame)). Mix peak \(Int(mix.decibels)) dBFS.")
+                    case "mic", "system":
+                        tone?.stop()
+                        do {
+                            tone = try LevelTone()
+                            monitored = Source(rawValue: command)
+                            monitorUntil = Date().addingTimeInterval(5)
+                            print("\(command) monitoring for five seconds. Quiet audio gives a low tone; missing buffers give no tone.")
+                        } catch { tone = nil; monitored = nil; print("Monitoring unavailable: \(error.localizedDescription)") }
+                    case "off":
+                        tone?.stop(); tone = nil; monitored = nil
+                        print("Audio monitoring off.")
+                    case "stop": stop.stop()
+                    default: print("Commands: status, mic, system, off, stop. Press Return after the command.")
+                    }
+                }
+                if Date() >= monitorUntil, tone != nil {
+                    tone?.stop(); tone = nil; monitored = nil
+                    if visual { print("") }
+                    print("Audio monitoring finished.")
+                }
+                if Date().timeIntervalSince(lastDisplay) >= 0.25 {
+                    let mic = levels[.mic] ?? Level(), system = levels[.system] ?? Level()
+                    if visual {
+                        print("\r\u{001B}[2K\(written / rate)s saved | Mic [\(mic.display(at: frame))] | Sys [\(system.display(at: frame))] | Mix [\(mix.display(at: frame))]", terminator: "")
+                        fflush(stdout)
+                    }
+                    if let source = monitored { tone?.pulse(level: levels[source] ?? Level(), source: source, frame: frame) }
+                    lastDisplay = Date()
                 }
             }
+            tone?.stop(); tone = nil
+            if visual { print("") }
             let end = try sink.position(CMClockGetTime(clock))
             try await stream.stopCapture()
             running = false

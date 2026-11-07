@@ -78,7 +78,26 @@ private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
         } catch { assertEqual(session.frames, 4800) }
     }
 
+    static func testFeedbackStatesAndLevels() {
+        var level = Level()
+        assertEqual(level.state(at: 0), "waiting for audio buffers")
+        level.observe([0, 0], frame: 480)
+        assertEqual(level.state(at: 480), "quiet")
+        let quietPitch = level.toneFrequency(source: .mic)
+        level.observe([-0.5, 0.1], frame: 960)
+        assertEqual(level.state(at: 960), "audio detected")
+        precondition(abs(level.decibels + 6.0206) < 0.001)
+        precondition(level.toneFrequency(source: .mic) > quietPitch)
+        precondition(level.toneFrequency(source: .system) > level.toneFrequency(source: .mic))
+        level.observe([1], frame: 1440)
+        assertEqual(level.state(at: 1440), "clipping")
+        assertEqual(level.bar, "############")
+        assertEqual(level.state(at: rate * 3), "no recent audio buffers")
+        assertEqual(level.display(at: rate * 3), "  NO DATA   ")
+    }
+
     static func main() throws {
+        testFeedbackStatesAndLevels()
         try testDelayedSourcesGapAndOverlapInMix()
         try testPreOriginAndDuplicateFrames()
         try testUnfinalizedFilesArePlayable()
