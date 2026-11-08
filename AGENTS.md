@@ -7,3 +7,5 @@
 - Use descriptive names, explicit units for times and samples, actionable errors and small focused modules. Exercise normal and failure paths before committing.
 - Record implementation state, automated results and dated hardware observations separately. Include device, OS, route, duration and measurements for capture claims.
 - Commit coherent verified changes. Preserve working behavior. Update the spec after architecture agreement and the status file after each milestone.
+
+- Windows capture development and reproducible per-user packaging are authorized in this repository. Share transcription and session formats. Distinguish cross-compilation/CI from real Windows hardware validation. Rebuild the installed release binary when changing the Mac command; installed package versions are separate from checkout builds.

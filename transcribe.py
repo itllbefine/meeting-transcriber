@@ -10,8 +10,9 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parent
-MODEL = ROOT / "models" / "small"
-os.environ.setdefault("HF_HOME", str(ROOT / "models" / ".hub"))
+MODEL_ROOT = Path(os.environ.get("MEETING_RECORDER_MODEL_DIR", str(ROOT / "models")))
+MODEL = MODEL_ROOT / "small"
+os.environ.setdefault("HF_HOME", str(MODEL_ROOT / ".hub"))
 
 
 def save_json(path, value):

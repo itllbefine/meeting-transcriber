@@ -11,17 +11,22 @@ final class StopFlag {
 @main struct CLI {
     static func main() async {
         do {
-            var args = Array(CommandLine.arguments.dropFirst())
-            let meters = args.contains("--meters")
-            let automaticTranscription = !args.contains("--no-transcribe")
-            args.removeAll { $0 == "--meters" || $0 == "--no-transcribe" }
-            if args == ["--help"] || args.isEmpty {
-                print("Usage: meeting-recorder record [--meters] [--no-transcribe] [output-directory]\nPress Control-C to finish. Default directory: recordings. Plain text is the default.\nTranscription runs automatically after a successful stop; --no-transcribe skips it.\nDuring recording, type status, mic, system, off, or stop and press Return.")
+            let args = Array(CommandLine.arguments.dropFirst())
+            if args.contains("--help") {
+                print("Usage: meeting-recorder [record] [--meters] [--no-transcribe] [output-directory]\nStarts recording immediately. Press Control-C to finish. Plain text is the default.\nRecordings go to the installed recordings folder, or this checkout's recordings directory when run from source.\nTranscription runs automatically after a successful stop; --no-transcribe skips it.\nDuring recording, type status, mic, system, off, or stop and press Return.")
                 return
             }
-            guard args.first == "record", args.count <= 2, !args.dropFirst().contains(where: { $0.hasPrefix("--") }) else { throw Failure("Use meeting-recorder --help.") }
-            let session = try await record(parent: URL(fileURLWithPath: args.count == 2 ? args[1] : "recordings"), meters: meters)
-            try Transcription.run(session: session, enabled: automaticTranscription)
+            let options = try RecordingOptions(args)
+            let parent: URL
+            if let path = options.outputDirectory {
+                parent = URL(fileURLWithPath: path)
+            } else if let path = ProcessInfo.processInfo.environment["MEETING_RECORDER_RECORDINGS"] {
+                parent = URL(fileURLWithPath: path)
+            } else {
+                parent = try Transcription.projectDirectory().appendingPathComponent("recordings")
+            }
+            let session = try await record(parent: parent, meters: options.meters)
+            try Transcription.run(session: session, enabled: options.automaticTranscription)
         } catch {
             FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
             exit(1)

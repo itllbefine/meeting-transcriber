@@ -26,7 +26,7 @@ enum Transcription {
         }
     }
 
-    private static func projectDirectory() throws -> URL {
+    static func projectDirectory() throws -> URL {
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         var directory = executable.resolvingSymlinksInPath().deletingLastPathComponent()
         while directory.path != "/" {

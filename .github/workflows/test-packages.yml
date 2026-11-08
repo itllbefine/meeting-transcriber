@@ -1,0 +1,66 @@
+name: Build test packages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Mac recorder and run recording tests
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          swift build -c release
+          Tests/run.sh
+          mkdir -p dist/package
+          cp "$(swift build -c release --show-bin-path)/meeting-recorder" dist/package/
+      - name: Build Windows recorder and run recording tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish windows/MeetingRecorder -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dist/package/meeting-recorder.exe --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Add installer and shared transcription
+        shell: bash
+        run: |
+          cp packaging/install.py packaging/*LICENSE.txt transcribe.py requirements.txt README.md dist/package/
+          python -m pip install -r requirements.txt
+          python Tests/test_transcribe.py
+          python Tests/test_installer.py
+      - name: Test installation without a model download
+        shell: bash
+        run: |
+          python dist/package/install.py --prefix "$RUNNER_TEMP/meeting app" --bin-dir "$RUNNER_TEMP/meeting bin" --skip-model
+      - name: Verify installed command
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          chmod +x "$RUNNER_TEMP/meeting bin/meeting-recorder"
+          "$RUNNER_TEMP/meeting bin/meeting-recorder" --help
+      - name: Verify installed Windows command
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP/meeting bin/meeting-recorder.cmd" --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meeting-recorder-${{ runner.os }}-${{ runner.arch }}-test
+          path: dist/package/

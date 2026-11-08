@@ -7,3 +7,6 @@ recordings/
 .venv/
 models/
 __pycache__/
+dist/
+windows/**/bin/
+windows/**/obj/

@@ -143,7 +143,26 @@ private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
         } catch is Failure {}
     }
 
+    static func testShortCommandOptions() throws {
+        let defaults = try RecordingOptions([])
+        assertEqual(defaults.automaticTranscription, true)
+        assertEqual(defaults.meters, false)
+        assertEqual(defaults.outputDirectory, nil)
+        for arguments in [["--meters", "--no-transcribe", "/tmp/meeting audio"],
+                          ["record", "--meters", "--no-transcribe", "/tmp/meeting audio"]] {
+            let options = try RecordingOptions(arguments)
+            assertEqual(options.meters, true)
+            assertEqual(options.automaticTranscription, false)
+            assertEqual(options.outputDirectory, "/tmp/meeting audio")
+        }
+        do {
+            _ = try RecordingOptions(["--typo"])
+            fatalError("Unknown flag accepted")
+        } catch is Failure {}
+    }
+
     static func main() throws {
+        try testShortCommandOptions()
         try testAutomaticTranscriptionLaunchAndSuppression()
         try testTimestampCollisionPreservesRecording()
         testFeedbackStatesAndLevels()
