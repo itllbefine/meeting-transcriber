@@ -29,7 +29,7 @@ class TranscriptTests(unittest.TestCase):
             self.assertNotEqual(first, second)
             self.assertEqual((first / "transcript.json").read_bytes(), before)
             self.assertEqual(json.loads(before)["segments"], segments)
-            self.assertIn("Café", (first / "transcript.txt").read_text())
+            self.assertIn("Café", (first / "transcript.txt").read_text(encoding="utf-8"))
         self.assertEqual(timestamp(3599.9999), "01:00:00.000")
 
     def test_failure_retry_and_source_preservation(self):
@@ -48,7 +48,7 @@ class TranscriptTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "load failed"):
                         transcribe.transcribe(session)
                 failed = next((session / "transcripts").iterdir())
-                self.assertEqual(json.loads((failed / "run.json").read_text())["state"], "incomplete")
+                self.assertEqual(json.loads((failed / "run.json").read_text(encoding="utf-8"))["state"], "incomplete")
                 info = types.SimpleNamespace(language="en", duration=3)
                 segment = types.SimpleNamespace(start=0.5, end=2.5, text="Hello.")
                 with patch("faster_whisper.WhisperModel") as backend:
@@ -56,7 +56,7 @@ class TranscriptTests(unittest.TestCase):
                     result = transcribe.transcribe(session)
                     self.assertTrue(backend.call_args.kwargs["local_files_only"])
                 self.assertNotEqual(result, failed)
-                self.assertEqual(json.loads((result / "run.json").read_text())["state"], "complete")
+                self.assertEqual(json.loads((result / "run.json").read_text(encoding="utf-8"))["state"], "complete")
                 for name in ("mic.caf", "system.caf"):
                     self.assertEqual((session / name).read_bytes(), b"original audio")
 

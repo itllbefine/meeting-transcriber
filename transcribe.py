@@ -25,7 +25,7 @@ def download():
     from huggingface_hub import HfApi, snapshot_download
     repository = "Systran/faster-whisper-small"
     info_file = MODEL / "model-info.json"
-    revision = json.loads(info_file.read_text())["revision"] if info_file.exists() else HfApi().model_info(repository).sha
+    revision = json.loads(info_file.read_text(encoding="utf-8"))["revision"] if info_file.exists() else HfApi().model_info(repository).sha
     snapshot_download(repository, revision=revision, local_dir=MODEL,
                       allow_patterns=["*.json", "*.bin", "*.txt"])
     save_json(MODEL / "model-info.json", {"repository": repository, "revision": revision})
@@ -78,7 +78,7 @@ def transcribe(session, language=None, prompt=None):
     onnxruntime.disable_telemetry_events()
     from faster_whisper import WhisperModel
     session = session.resolve()
-    manifest = json.loads((session / "session.json").read_text())
+    manifest = json.loads((session / "session.json").read_text(encoding="utf-8"))
     if manifest.get("version") != 1 or manifest.get("state") != "complete":
         raise ValueError("Choose a completed version-1 recording session.")
     for name in ("mic.caf", "system.caf"):
@@ -92,7 +92,7 @@ def transcribe(session, language=None, prompt=None):
         "engine_version": importlib.metadata.version("faster-whisper"),
         "dependencies": {name: importlib.metadata.version(name) for name in
                          ("ctranslate2", "av", "onnxruntime", "tokenizers", "numpy")},
-        "model": json.loads((MODEL / "model-info.json").read_text()),
+        "model": json.loads((MODEL / "model-info.json").read_text(encoding="utf-8")),
         "settings": {"language": language, "initial_prompt": prompt, "task": "transcribe",
                      "device": "cpu", "compute_type": "int8", "beam_size": 5, "vad_filter": True, "word_timestamps": True},
         "sources": {},
@@ -107,7 +107,7 @@ def transcribe(session, language=None, prompt=None):
             audio = session / f"{source}.caf"
             with audio.open("rb") as file:
                 digest = hashlib.file_digest(file, "sha256").hexdigest()
-            print(f"Transcribing {speaker}…", flush=True)
+            print(f"Transcribing {speaker}...", flush=True)
             segments, info = model.transcribe(str(audio), language=language, initial_prompt=prompt,
                                              beam_size=5, vad_filter=True, word_timestamps=True, task="transcribe")
             track = [{"source": source, "speaker": speaker, "sequence": index,

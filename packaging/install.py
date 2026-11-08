@@ -38,7 +38,7 @@ def install(args):
     if launcher.is_symlink():
         if launcher.resolve() != binary.resolve():
             raise RuntimeError(f"An unrelated command already exists at {launcher}")
-    elif launcher.exists() and marker not in launcher.read_text(errors="replace"):
+    elif launcher.exists() and marker not in launcher.read_text(encoding="utf-8", errors="replace"):
         raise RuntimeError(f"An unrelated command already exists at {launcher}")
     version = args.prefix / "versions" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     version.mkdir(parents=True)
@@ -97,7 +97,7 @@ def install(args):
         else:
             profile = Path.home() / (".bash_profile" if Path(os.environ.get("SHELL", "")).name == "bash" else ".zprofile")
             line = f"export PATH={shlex.quote(str(args.bin_dir))}:\"$PATH\""
-            content = profile.read_text() if profile.exists() else ""
+            content = profile.read_text(encoding="utf-8") if profile.exists() else ""
             if line not in content:
                 with profile.open("a") as file:
                     file.write("\n# Meeting Transcriber command\n" + line + "\n")
