@@ -7,8 +7,8 @@ files and Python transcription/export code.
 
 ## Install a test package
 
-Download the package for your platform from the **Build test packages** GitHub
-Actions run, then extract it. These are unsigned test builds. Install Python
+Download the Apple-silicon Mac or Windows x64 package from the **Build test packages** GitHub
+Actions run, then extract it. Intel Mac packages have not been built in CI yet. These are unsigned test builds. Install Python
 3.11 or newer first (Python 3.12 is tested in CI). The installer creates a private
 Python environment and downloads the multilingual small model, about 465 MB.
 No Python packages are installed globally. Network access is needed for initial
