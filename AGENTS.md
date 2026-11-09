@@ -11,3 +11,4 @@
 - Windows capture development and reproducible per-user packaging are authorized in this repository. Share transcription and session formats. Distinguish cross-compilation/CI from real Windows hardware validation. Rebuild the installed release binary when changing the Mac command; installed package versions are separate from checkout builds.
 
 - Optional Community-1 diarization of saved files/sessions is authorized. Keep its dependencies optional, disable telemetry before importing pyannote, load models locally, preserve overlap and uncertain attribution, and never commit credentials or model weights. Speaker labels are scoped per source/run.
+- Community-1 bundling is authorized. Keep weights out of Git, publish the credential-free checksummed model ZIP as a versioned release asset, and include it in both platform packages. Preserve upstream cards and attribution. Bundled installations must work without Hugging Face authentication.
