@@ -40,15 +40,29 @@ jobs:
       - name: Add installer and shared transcription
         shell: bash
         run: |
-          cp packaging/install.py packaging/*LICENSE.txt transcribe.py requirements.txt README.md dist/package/
+          cp packaging/install.py packaging/*LICENSE.txt transcribe.py diarization.py requirements*.txt README.md dist/package/
           python -m pip install -r requirements.txt
           python Tests/test_transcribe.py
           python Tests/test_import.py
+          python Tests/test_diarization.py
           python Tests/test_installer.py
       - name: Test installation without a model download
         shell: bash
         run: |
-          python dist/package/install.py --prefix "$RUNNER_TEMP/meeting app" --bin-dir "$RUNNER_TEMP/meeting bin" --skip-model
+          python dist/package/install.py --prefix "$RUNNER_TEMP/meeting app" --bin-dir "$RUNNER_TEMP/meeting bin" --skip-model --with-diarization
+      - name: Verify optional speaker runtime imports
+        shell: bash
+        env:
+          PYANNOTE_METRICS_ENABLED: '0'
+          HF_HUB_OFFLINE: '1'
+        run: |
+          python - <<'PYTHON'
+          import os, pathlib, subprocess
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "meeting app" / "versions"
+          version = next(root.iterdir())
+          python = version / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.run([str(python), "-c", "from pyannote.audio import Pipeline; print('Speaker runtime imported')"], check=True)
+          PYTHON
       - name: Verify installed command
         if: runner.os == 'macOS'
         shell: bash

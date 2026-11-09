@@ -55,6 +55,18 @@ class TranscriptTests(unittest.TestCase):
                     backend.return_value.transcribe.return_value = ([segment], info)
                     result = transcribe.transcribe(session)
                     self.assertTrue(backend.call_args.kwargs["local_files_only"])
+                with patch("faster_whisper.WhisperModel") as backend, patch("diarization.Diarizer") as diarizer:
+                    backend.return_value.transcribe.return_value = ([segment], info)
+                    diarizer.return_value.metadata = {"engine": "fixture"}
+                    turns = [{"start": 0, "end": 3, "speaker": "Speaker 1"}]
+                    diarizer.return_value.run.return_value = turns
+                    diarized = transcribe.transcribe(session, diarize=True, speakers=2)
+                    data = json.loads((diarized / "transcript.json").read_text(encoding="utf-8"))
+                    self.assertEqual(data["metadata"]["sources"]["mic"]["speaker_turns"], turns)
+                    self.assertEqual(data["segments"][0]["speaker"], "Mic · Speaker 1")
+                    self.assertEqual(diarizer.return_value.run.call_args.args[1], 2)
+                with self.assertRaises(ValueError):
+                    transcribe.transcribe(session, speakers=2)
                 self.assertNotEqual(result, failed)
                 self.assertEqual(json.loads((result / "run.json").read_text(encoding="utf-8"))["state"], "complete")
                 for name in ("mic.caf", "system.caf"):

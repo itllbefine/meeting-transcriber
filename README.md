@@ -136,3 +136,34 @@ release-signing and runtime-bundling steps are pending.
 Windows capture uses .NET 10 and NAudio.Wasapi 3.3.0 (MIT), with native WASAPI
 packet timestamps. Automatic transcription uses Faster-Whisper and separately
 downloaded model weights. Native dependencies retain their upstream licenses.
+
+### Optional speaker detection
+
+Install the additional local runtime with `./install.sh --with-diarization` (or add
+`--with-diarization` to `python install.py` for a downloaded test package).
+For a development checkout: `.venv/bin/python -m pip install -r requirements-diarization.txt`.
+Accept the conditions for [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)
+and authenticate with `hf auth login` from the installation's virtual environment.
+Set `HF_HOME` to `<installation prefix>/models/.hub` when authenticating; for a
+checkout it is `<checkout>/models/.hub`. Keep the token private.
+
+```sh
+meeting-recorder models download community-1
+meeting-recorder transcribe "/path/to/mix.caf" --model medium --language en --diarize
+# Optional known count, applied independently to every source:
+meeting-recorder transcribe "/path/to/audio.wav" --diarize --speakers 2
+```
+
+Inference runs locally on CPU with telemetry disabled and offline model loading.
+The initial runtime installation and model download need internet access.
+Speaker labels are local to each source and run; they do not identify people or
+match speakers between Mic and System. Stereo remains one source by default.
+TXT includes speaker labels and uncertain assignments; JSON also retains word
+candidates and all overlapping speaker intervals under each source's
+`speaker_turns`. Silence outside detected turns is labeled unknown. A word
+crossing a speaker boundary can also be marked uncertain. Diarization does not
+separate overlapping voices or recover speech Whisper missed. Count and
+attribution need human review, especially for short or overlapping recordings.
+Automatic post-recording transcription remains unchanged; diarization is opt-in
+when retranscribing saved audio. Models and credentials are not bundled in Git
+or test packages. Long recordings use memory for the decoded source waveform.

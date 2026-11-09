@@ -205,7 +205,9 @@ def reserve_run(session, output=None):
             suffix += 1
 
 
-def transcribe(session, language=None, prompt=None, model_name=None, split_channels=False, output=None):
+def transcribe(session, language=None, prompt=None, model_name=None, split_channels=False, output=None, diarize=False, speakers=None):
+    if speakers is not None and (not diarize or speakers < 1):
+        raise ValueError("--speakers requires --diarize and a positive count.")
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     import onnxruntime
@@ -236,6 +238,12 @@ def transcribe(session, language=None, prompt=None, model_name=None, split_chann
         save_json(directory / "run.json", {"state": "incomplete", "metadata": metadata})
         print(f"Loading local {name} model. Results: {directory}", flush=True)
         try:
+            diarizer = None
+            if diarize:
+                from diarization import Diarizer
+                print("Loading local speaker model...", flush=True)
+                diarizer = Diarizer(MODEL_ROOT)
+                metadata["diarization"] = {**diarizer.metadata, "requested_speakers": speakers}
             model = WhisperModel(str(model_path), device="cpu", compute_type="int8", local_files_only=True)
             tracks, hashes = [], {}
             for source in sources:
@@ -245,15 +253,25 @@ def transcribe(session, language=None, prompt=None, model_name=None, split_chann
                 print(f"Transcribing {source.label}...", flush=True)
                 segments, info = model.transcribe(str(source.audio), language=language, initial_prompt=prompt,
                                                  beam_size=5, vad_filter=True, word_timestamps=True, task="transcribe")
-                track = [{"source": source.id, "speaker": source.label, "sequence": index,
-                          "start": segment.start, "end": segment.end, "text": segment.text.strip()}
-                         for index, segment in enumerate(segments)]
+                segments = list(segments)
+                turns = None
+                if diarizer:
+                    from diarization import attribute
+                    print(f"Detecting speakers in {source.label}...", flush=True)
+                    turns = diarizer.run(source.audio, speakers)
+                    track = attribute(segments, turns, source.id, source.label)
+                else:
+                    track = [{"source": source.id, "speaker": source.label, "sequence": index,
+                              "start": segment.start, "end": segment.end, "text": segment.text.strip()}
+                             for index, segment in enumerate(segments)]
                 tracks.append(track)
                 metadata["sources"][source.id] = {
                     "file": str(source.original), "sha256": hashes[source.original],
                     "stream_index": source.stream, "channel": source.channel, "original_channels": source.channels,
                     "language": info.language, "duration": info.duration,
                 }
+                if turns is not None:
+                    metadata["sources"][source.id]["speaker_turns"] = turns
                 print(f"{source.label}: {len(track)} segments.", flush=True)
             export(directory, merge(tracks), metadata)
             save_json(directory / "run.json", {"state": "complete", "metadata": metadata})
@@ -274,7 +292,7 @@ def main():
     actions.add_parser("list")
     for action in ("download", "use"):
         action_parser = actions.add_parser(action)
-        action_parser.add_argument("model", choices=MODEL_NAMES)
+        action_parser.add_argument("model", choices=MODEL_NAMES + (("community-1",) if action == "download" else ()))
     command = commands.add_parser("transcribe", help="Transcribe a recording folder or local audio/video file.")
     command.add_argument("session", type=Path)
     command.add_argument("--model", choices=MODEL_NAMES, help="Override the saved model for this run.")
@@ -282,10 +300,16 @@ def main():
     command.add_argument("--prompt", help="Context or vocabulary to guide recognition.")
     command.add_argument("--split-channels", action="store_true", help="Treat each channel as a separate source.")
     command.add_argument("--output-dir", type=Path, help="Parent directory for timestamped transcript runs.")
+    command.add_argument("--diarize", action="store_true", help="Detect speakers locally within each source.")
+    command.add_argument("--speakers", type=int, help="Known speaker count per source; requires --diarize.")
     args = parser.parse_args()
     try:
         if args.command == "download" or (args.command == "models" and args.action == "download"):
-            download(args.model)
+            if args.model == "community-1":
+                from diarization import download as download_speakers
+                download_speakers(MODEL_ROOT)
+            else:
+                download(args.model)
         elif args.command == "models":
             if args.action == "use":
                 use_model(args.model)
@@ -294,8 +318,10 @@ def main():
                     status = "downloaded" if model_ready(name) else "not downloaded"
                     default = " (default)" if name == selected_model() else ""
                     print(f"{name}: {status}{default}")
+                from diarization import ready
+                print("community-1 (speaker detection): " + ("downloaded" if ready(MODEL_ROOT) else "not downloaded"))
         else:
-            transcribe(args.session, args.language, args.prompt, args.model, args.split_channels, args.output_dir)
+            transcribe(args.session, args.language, args.prompt, args.model, args.split_channels, args.output_dir, args.diarize, args.speakers)
     except KeyboardInterrupt:
         parser.exit(130, "Interrupted. Run again to create a new result.\n")
     except Exception as error:

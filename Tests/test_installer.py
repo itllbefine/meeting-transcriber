@@ -21,7 +21,7 @@ class InstallerTests(unittest.TestCase):
             binary = resources / ("meeting-recorder.exe" if sys.platform == "win32" else "meeting-recorder")
             binary.write_text('#!/bin/sh\nprintf "%s\\n" "$MEETING_RECORDER_RECORDINGS" "$@"\n')
             binary.chmod(0o755)
-            for name in ("transcribe.py", "requirements.txt"):
+            for name in ("transcribe.py", "diarization.py", "requirements.txt", "requirements-diarization.txt"):
                 (resources / name).write_text("")
             args = argparse.Namespace(binary=binary, resources=resources, prefix=root / "app",
                                       bin_dir=root / "bin", recordings_dir=root / "audio",

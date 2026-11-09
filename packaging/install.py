@@ -29,7 +29,7 @@ def install(args):
     binary = args.binary or args.resources / ("meeting-recorder.exe" if windows else "meeting-recorder")
     if not binary.is_file():
         raise RuntimeError(f"Recorder binary missing: {binary}")
-    for name in ("transcribe.py", "requirements.txt"):
+    for name in ("transcribe.py", "diarization.py", "requirements.txt", "requirements-diarization.txt"):
         if not (args.resources / name).is_file():
             raise RuntimeError(f"Package missing {name}")
     args.bin_dir.mkdir(parents=True, exist_ok=True)
@@ -47,11 +47,11 @@ def install(args):
     shutil.copy2(binary, native)
     if not windows:
         native.chmod(0o755)
-    for name in ("transcribe.py", "requirements.txt"):
+    for name in ("transcribe.py", "diarization.py", "requirements.txt", "requirements-diarization.txt"):
         shutil.copy2(args.resources / name, version / name)
     subprocess.run([sys.executable, "-m", "venv", str(version / ".venv")], check=True)
     python = version / ".venv" / ("Scripts/python.exe" if windows else "bin/python")
-    subprocess.run([str(python), "-m", "pip", "install", "-r", str(version / "requirements.txt")], check=True)
+    subprocess.run([str(python), "-m", "pip", "install", "-r", str(version / ("requirements-diarization.txt" if getattr(args, "with_diarization", False) else "requirements.txt"))], check=True)
     for notice in args.resources.glob("*LICENSE.txt"):
         shutil.copy2(notice, version / notice.name)
     environment = dict(os.environ, MEETING_RECORDER_MODEL_DIR=str(args.prefix / "models"))
@@ -119,6 +119,7 @@ def main():
     parser.add_argument("--recordings-dir", type=Path, default=Path.home() / "Documents/Meeting Recordings")
     parser.add_argument("--add-path", action="store_true", help="Add the command directory to your login PATH.")
     parser.add_argument("--skip-model", action="store_true", help="Install for recording-only testing; automatic transcription needs a model.")
+    parser.add_argument("--with-diarization", action="store_true", help="Install optional local speaker detection dependencies.")
     args = parser.parse_args()
     for field in ("resources", "prefix", "bin_dir", "recordings_dir", "binary"):
         value = getattr(args, field)
