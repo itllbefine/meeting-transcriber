@@ -38,12 +38,12 @@ class TranscriptTests(unittest.TestCase):
             (session / "session.json").write_text('{"version":1,"state":"complete"}')
             for name in ("mic.caf", "system.caf"):
                 (session / name).write_bytes(b"original audio")
-            model = session / "model"
-            model.mkdir()
+            model = session / "models" / "small"
+            model.mkdir(parents=True)
             for name in ("model.bin", "config.json", "tokenizer.json"):
                 (model / name).touch()
             (model / "model-info.json").write_text('{"revision":"fixture"}')
-            with patch.object(transcribe, "MODEL", model):
+            with patch.object(transcribe, "MODEL_ROOT", model.parent):
                 with patch("faster_whisper.WhisperModel", side_effect=RuntimeError("load failed")):
                     with self.assertRaisesRegex(RuntimeError, "load failed"):
                         transcribe.transcribe(session)

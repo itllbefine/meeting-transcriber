@@ -43,6 +43,7 @@ jobs:
           cp packaging/install.py packaging/*LICENSE.txt transcribe.py requirements.txt README.md dist/package/
           python -m pip install -r requirements.txt
           python Tests/test_transcribe.py
+          python Tests/test_import.py
           python Tests/test_installer.py
       - name: Test installation without a model download
         shell: bash
@@ -54,11 +55,17 @@ jobs:
         run: |
           chmod +x "$RUNNER_TEMP/meeting bin/meeting-recorder"
           "$RUNNER_TEMP/meeting bin/meeting-recorder" --help
+          "$RUNNER_TEMP/meeting bin/meeting-recorder" models list
+          "$RUNNER_TEMP/meeting bin/meeting-recorder" transcribe --help
       - name: Verify installed Windows command
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           & "$env:RUNNER_TEMP/meeting bin/meeting-recorder.cmd" --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/meeting bin/meeting-recorder.cmd" models list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP/meeting bin/meeting-recorder.cmd" transcribe --help
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:

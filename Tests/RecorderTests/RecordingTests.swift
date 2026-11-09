@@ -133,9 +133,9 @@ private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
         try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n".write(to: python, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: python.path)
         try "".write(to: root.appendingPathComponent("transcribe.py"), atomically: true, encoding: .utf8)
-        try Transcription.run(session: session, enabled: true, project: root)
+        try Transcription.run(session: session, enabled: true, project: root, model: "medium")
         let arguments = try String(contentsOf: bin.appendingPathComponent("python.args"), encoding: .utf8)
-        assertEqual(arguments, root.appendingPathComponent("transcribe.py").path + "\ntranscribe\n" + session.path + "\n")
+        assertEqual(arguments, root.appendingPathComponent("transcribe.py").path + "\ntranscribe\n" + session.path + "\n--model\nmedium\n")
         try "#!/bin/sh\nexit 7\n".write(to: python, atomically: true, encoding: .utf8)
         do {
             try Transcription.run(session: session, enabled: true, project: root)
@@ -144,6 +144,9 @@ private func assertEqual<T: Equatable>(_ actual: T, _ expected: T) {
     }
 
     static func testShortCommandOptions() throws {
+        let selected = try RecordingOptions(["record", "--model", "medium", "--meters"])
+        assertEqual(selected.model, "medium")
+        assertEqual(selected.meters, true)
         let defaults = try RecordingOptions([])
         assertEqual(defaults.automaticTranscription, true)
         assertEqual(defaults.meters, false)

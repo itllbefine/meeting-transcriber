@@ -52,6 +52,47 @@ Each successful transcription adds a timestamped subfolder under
 `transcripts/`, containing TXT, JSON and completion/settings metadata.
 Both sources retain independent timestamps, including overlapping speech.
 
+## Models and existing recordings
+
+The default model is small. Download larger models explicitly, then either select
+a saved default or override it for one run:
+
+```sh
+meeting-recorder models list
+meeting-recorder models download medium
+meeting-recorder models use medium
+meeting-recorder --meters
+meeting-recorder --meters --model small
+meeting-recorder models download large-v3
+```
+
+Available models are small, medium and large-v3. Larger models require more memory
+and processing time. The saved preference applies to automatic and manual
+transcription, and persists across application updates. Downloads require network
+access; inference uses downloaded models locally. Downloading a model alone does
+not change the selected default.
+
+Transcribe an audio file, a video file, or a completed recording folder:
+
+```sh
+meeting-recorder transcribe "/path/to/meeting.mp4"
+meeting-recorder transcribe "/path/to/audio.wav" --model medium --language en
+meeting-recorder transcribe "/path/to/session-folder"
+```
+
+Every audio stream is transcribed independently, then merged by timestamp.
+Stereo is one source by default. Explicitly use `--split-channels` only when
+channels should be treated as separate sources. Source labels such as Audio 1
+and Audio 2 identify streams; automatic speaker detection is a future feature.
+
+For imported files, results go into a timestamped directory inside
+`filename.ext.transcripts` beside the input. Use `--output-dir "/path/to/results"`
+to choose another parent directory. Recording sessions keep their existing
+`transcripts` location. Originals are preserved, and subsequent runs create new
+results. Import preserves stream offsets/gaps relative to the container start,
+and uses temporary mono audio for inference. Formats/codecs must be supported by
+the bundled PyAV decoder.
+
 ## Build and install from source
 
 Mac developers need Xcode Command Line Tools and Python 3.11+:

@@ -12,10 +12,12 @@ static class Program
     {
         try
         {
+            if (args.FirstOrDefault() is "models" or "transcribe")
+                return await RunPython(args);
             if (args.Contains("--self-test")) { SelfTest(); return 0; }
             if (args.Contains("--help"))
             {
-                Console.WriteLine("Windows capture prototype: meeting-recorder [record] [--meters] [--no-transcribe] [output-directory]\nControl-C stops and saves. --list-devices lists endpoints. Audible monitoring is pending.");
+                Console.WriteLine("Windows capture prototype: meeting-recorder [record] [--meters] [--no-transcribe] [--model NAME] [output-directory]\nOther commands: models list, models download NAME, models use NAME, transcribe FILE [--model NAME] [--split-channels].\nControl-C stops and saves. --list-devices lists endpoints. Audible monitoring is pending.");
                 return 0;
             }
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("WASAPI capture requires Windows.");
@@ -29,29 +31,45 @@ static class Program
             bool meters = args.Contains("--meters"), transcribe = !args.Contains("--no-transcribe");
             var positional = args.Where(a => a != "--meters" && a != "--no-transcribe").ToList();
             if (positional.FirstOrDefault() == "record") positional.RemoveAt(0);
+            string? selectedModel = null;
+            int modelIndex = positional.IndexOf("--model");
+            if (modelIndex >= 0)
+            {
+                if (modelIndex + 1 >= positional.Count || !new[] { "small", "medium", "large-v3" }.Contains(positional[modelIndex + 1]))
+                    throw new ArgumentException("--model requires small, medium or large-v3.");
+                selectedModel = positional[modelIndex + 1];
+                positional.RemoveRange(modelIndex, 2);
+            }
             if (positional.Count > 1 || positional.Any(a => a.StartsWith("--")))
                 throw new ArgumentException("Use --help for supported arguments.");
-            string root = AppContext.BaseDirectory;
             string parent = positional.FirstOrDefault() ?? Environment.GetEnvironmentVariable("MEETING_RECORDER_RECORDINGS") ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Meeting Recordings");
             string session = await Record(devices, parent, meters);
             if (transcribe)
             {
-                string python = Path.Combine(root, ".venv", "Scripts", "python.exe");
-                string script = Path.Combine(root, "transcribe.py");
-                if (!File.Exists(python) || !File.Exists(script))
-                    throw new IOException($"Audio saved at {session}. Run install.ps1 to set up transcription, or use --no-transcribe.");
-                var start = new ProcessStartInfo(python) { UseShellExecute = false };
-                start.ArgumentList.Add(script);
-                start.ArgumentList.Add("transcribe");
-                start.ArgumentList.Add(session);
-                using var process = Process.Start(start) ?? throw new IOException("Could not start transcription.");
-                await process.WaitForExitAsync();
-                if (process.ExitCode != 0) throw new IOException($"Audio saved at {session}. Transcription failed; retry with transcribe.py.");
+                var command = new List<string> { "transcribe", session };
+                if (selectedModel != null) command.AddRange(["--model", selectedModel]);
+                if (await RunPython(command) != 0)
+                    throw new IOException($"Audio saved at {session}. Transcription failed; retry with meeting-recorder transcribe.");
             }
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine("Error: " + error.Message); return 1; }
+    }
+
+    static async Task<int> RunPython(IEnumerable<string> arguments)
+    {
+        string root = AppContext.BaseDirectory;
+        string python = Path.Combine(root, ".venv", "Scripts", "python.exe");
+        string script = Path.Combine(root, "transcribe.py");
+        if (!File.Exists(python) || !File.Exists(script))
+            throw new IOException("Run the installer to set up the Python environment.");
+        var start = new ProcessStartInfo(python) { UseShellExecute = false };
+        start.ArgumentList.Add(script);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new IOException("Could not start Python.");
+        await process.WaitForExitAsync();
+        return process.ExitCode;
     }
 
     static long Clock() => (long)(Stopwatch.GetTimestamp() * (10000000.0 / Stopwatch.Frequency));

@@ -12,8 +12,12 @@ final class StopFlag {
     static func main() async {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
+            if let command = args.first, ["models", "transcribe"].contains(command) {
+                try Transcription.execute(arguments: args)
+                return
+            }
             if args.contains("--help") {
-                print("Usage: meeting-recorder [record] [--meters] [--no-transcribe] [output-directory]\nStarts recording immediately. Press Control-C to finish. Plain text is the default.\nRecordings go to the installed recordings folder, or this checkout's recordings directory when run from source.\nTranscription runs automatically after a successful stop; --no-transcribe skips it.\nDuring recording, type status, mic, system, off, or stop and press Return.")
+                print("Usage: meeting-recorder [record] [--meters] [--no-transcribe] [--model NAME] [output-directory]\nOther commands: models list, models download NAME, models use NAME, transcribe FILE [--model NAME] [--split-channels].\nStarts recording immediately. Press Control-C to finish. Plain text is the default.\nRecordings go to the installed recordings folder, or this checkout's recordings directory when run from source.\nTranscription runs automatically after a successful stop; --no-transcribe skips it.\nDuring recording, type status, mic, system, off, or stop and press Return.")
                 return
             }
             let options = try RecordingOptions(args)
@@ -26,7 +30,7 @@ final class StopFlag {
                 parent = try Transcription.projectDirectory().appendingPathComponent("recordings")
             }
             let session = try await record(parent: parent, meters: options.meters)
-            try Transcription.run(session: session, enabled: options.automaticTranscription)
+            try Transcription.run(session: session, enabled: options.automaticTranscription, model: options.model)
         } catch {
             FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
             exit(1)
