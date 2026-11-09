@@ -83,7 +83,7 @@ meeting-recorder transcribe "/path/to/session-folder"
 Every audio stream is transcribed independently, then merged by timestamp.
 Stereo is one source by default. Explicitly use `--split-channels` only when
 channels should be treated as separate sources. Source labels such as Audio 1
-and Audio 2 identify streams; automatic speaker detection is a future feature.
+and Audio 2 identify streams; add `--diarize` for speaker detection within each source.
 
 For imported files, results go into a timestamped directory inside
 `filename.ext.transcripts` beside the input. Use `--output-dir "/path/to/results"`
@@ -139,16 +139,17 @@ downloaded model weights. Native dependencies retain their upstream licenses.
 
 ### Optional speaker detection
 
-Install the additional local runtime with `./install.sh --with-diarization` (or add
-`--with-diarization` to `python install.py` for a downloaded test package).
-For a development checkout: `.venv/bin/python -m pip install -r requirements-diarization.txt`.
-Accept the conditions for [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)
-and authenticate with `hf auth login` from the installation's virtual environment.
-Set `HF_HOME` to `<installation prefix>/models/.hub` when authenticating; for a
-checkout it is `<checkout>/models/.hub`. Keep the token private.
+Current Mac and Windows test packages include Community-1 and its notices.
+The normal `install.py --add-path` command installs the speaker runtime and
+copies the bundled weights automatically. No Hugging Face account, token or
+separate speaker-model download is needed. Python dependencies and the default
+Whisper model still require internet during initial setup; inference is offline.
+
+Source-only installations can use `--with-diarization` and the upstream gated
+model download, or place the `community-1.zip` release asset beside the installer
+resources to use the same bundled flow. Model weights stay outside Git history.
 
 ```sh
-meeting-recorder models download community-1
 meeting-recorder transcribe "/path/to/mix.caf" --model medium --language en --diarize
 # Optional known count, applied independently to every source:
 meeting-recorder transcribe "/path/to/audio.wav" --diarize --speakers 2
@@ -165,5 +166,5 @@ crossing a speaker boundary can also be marked uncertain. Diarization does not
 separate overlapping voices or recover speech Whisper missed. Count and
 attribution need human review, especially for short or overlapping recordings.
 Automatic post-recording transcription remains unchanged; diarization is opt-in
-when retranscribing saved audio. Models and credentials are not bundled in Git
-or test packages. Long recordings use memory for the decoded source waveform.
+when retranscribing saved audio. Community-1 is bundled in test packages with attribution and license notices.
+Credentials and model weights are never committed to Git. Long recordings use memory for the decoded source waveform.

@@ -50,3 +50,7 @@ Approved for Milestone 1: Terminal-launched Swift recorder on macOS 15+, ScreenC
 ## Upstream references
 
 [Apple capture API walkthrough](https://developer.apple.com/videos/play/wwdc2024/10088/) · [Apple capture sample](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos) · [Windows loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording) · [WASAPI packet timing and flags](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer) · [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [MLX-Whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) · [Whisper translation and models](https://github.com/openai/whisper)
+
+## Bundled speaker model
+
+Authorized: include Community-1 weights and attribution in Mac/Windows packages. Install without Hugging Face authentication; retain weights as a versioned release asset outside Git. Initial Python/Whisper setup still needs internet.

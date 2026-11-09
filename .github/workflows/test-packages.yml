@@ -46,10 +46,20 @@ jobs:
           python Tests/test_import.py
           python Tests/test_diarization.py
           python Tests/test_installer.py
+      - name: Include bundled speaker model
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download community-1-bundle-v1 --pattern community-1.zip --dir dist/package
+          python - <<'PYTHON'
+          import hashlib, pathlib
+          assert hashlib.sha256(pathlib.Path("dist/package/community-1.zip").read_bytes()).hexdigest() == "286d02e4c7e0965df601a485a07bdc76d826ce502fef4369755ff9444ba7b3e8"
+          PYTHON
       - name: Test installation without a model download
         shell: bash
         run: |
-          python dist/package/install.py --prefix "$RUNNER_TEMP/meeting app" --bin-dir "$RUNNER_TEMP/meeting bin" --skip-model --with-diarization
+          python dist/package/install.py --prefix "$RUNNER_TEMP/meeting app" --bin-dir "$RUNNER_TEMP/meeting bin" --skip-model
       - name: Verify optional speaker runtime imports
         shell: bash
         env:
@@ -61,7 +71,7 @@ jobs:
           root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "meeting app" / "versions"
           version = next(root.iterdir())
           python = version / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-          subprocess.run([str(python), "-c", "from pyannote.audio import Pipeline; print('Speaker runtime imported')"], check=True)
+          subprocess.run([str(python), "-c", "import os, socket; os.environ['HF_HOME']='empty-hf-cache'; socket.socket.connect=lambda *a, **k: (_ for _ in ()).throw(RuntimeError('Network blocked')); from pyannote.audio import Pipeline; import torch; p=Pipeline.from_pretrained(r'" + str(version / "models/community-1") + "'); p({'waveform': torch.zeros(1, 16000), 'sample_rate':16000}); print('Bundled offline inference passed')"], check=True)
           PYTHON
       - name: Verify installed command
         if: runner.os == 'macOS'

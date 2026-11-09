@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Install Meeting Transcriber for the current user (Python 3.11+)."""
 import argparse
+import hashlib
+import json
+import zipfile
 from datetime import datetime
 import os
 from pathlib import Path
@@ -20,6 +23,28 @@ def atomic_text(path, text):
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def unpack_speaker_model(archive_path, destination):
+    # Extract only manifest-listed payloads, verify before activating this version.
+    with zipfile.ZipFile(archive_path) as archive:
+        info = json.loads(archive.read("community-1/model-info.json"))
+        hashes = info["sha256"]
+        required = {"config.yaml", "segmentation/pytorch_model.bin", "embedding/pytorch_model.bin",
+                    "plda/plda.npz", "plda/xvec_transform.npz", "COMMUNITY-1-LICENSE.txt"}
+        if not required.issubset(hashes) or set(info["files"]) != set(hashes):
+            raise ValueError("Incomplete bundled speaker model manifest")
+        for name, digest in hashes.items():
+            path = Path(name)
+            if path.is_absolute() or ".." in path.parts or "\\" in name or ":" in name:
+                raise ValueError("Invalid bundled model path")
+            data = archive.read("community-1/" + name)
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError(f"Bundled model checksum mismatch: {name}")
+            target = destination / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        (destination / "model-info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 
 
 def install(args):
@@ -49,9 +74,12 @@ def install(args):
         native.chmod(0o755)
     for name in ("transcribe.py", "diarization.py", "requirements.txt", "requirements-diarization.txt"):
         shutil.copy2(args.resources / name, version / name)
+    bundle = args.resources / "community-1.zip"
+    if bundle.is_file():
+        unpack_speaker_model(bundle, version / "models/community-1")
     subprocess.run([sys.executable, "-m", "venv", str(version / ".venv")], check=True)
     python = version / ".venv" / ("Scripts/python.exe" if windows else "bin/python")
-    subprocess.run([str(python), "-m", "pip", "install", "-r", str(version / ("requirements-diarization.txt" if getattr(args, "with_diarization", False) else "requirements.txt"))], check=True)
+    subprocess.run([str(python), "-m", "pip", "install", "-r", str(version / ("requirements-diarization.txt" if bundle.is_file() or getattr(args, "with_diarization", False) else "requirements.txt"))], check=True)
     for notice in args.resources.glob("*LICENSE.txt"):
         shutil.copy2(notice, version / notice.name)
     environment = dict(os.environ, MEETING_RECORDER_MODEL_DIR=str(args.prefix / "models"))
@@ -59,6 +87,8 @@ def install(args):
         subprocess.run([str(python), str(version / "transcribe.py"), "download"], env=environment, check=True)
     values = {"MEETING_RECORDER_MODEL_DIR": str(args.prefix / "models"),
               "MEETING_RECORDER_RECORDINGS": str(args.recordings_dir)}
+    if bundle.is_file():
+        values["MEETING_RECORDER_DIARIZATION_DIR"] = str(version / "models")
     if windows:
         def batch(value):
             if any(c in value for c in '\r\n"'):

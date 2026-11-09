@@ -1,4 +1,7 @@
 import argparse
+import hashlib
+import json
+import zipfile
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -13,6 +16,30 @@ spec.loader.exec_module(installer)
 
 
 class InstallerTests(unittest.TestCase):
+    def test_bundled_model_checksums_and_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            names = ["config.yaml", "segmentation/pytorch_model.bin", "embedding/pytorch_model.bin",
+                     "plda/plda.npz", "plda/xvec_transform.npz", "COMMUNITY-1-LICENSE.txt"]
+            digest = hashlib.sha256(b"fixture").hexdigest()
+            def make(extra=None, corrupt=False):
+                hashes = {name: digest for name in names}
+                if extra: hashes[extra] = digest
+                with zipfile.ZipFile(root / "model.zip", "w") as archive:
+                    archive.writestr("community-1/model-info.json", json.dumps({"files": list(hashes), "sha256": hashes}))
+                    for name in hashes:
+                        archive.writestr("community-1/" + name, b"bad" if corrupt else b"fixture")
+            make()
+            installer.unpack_speaker_model(root / "model.zip", root / "good")
+            self.assertEqual((root / "good/config.yaml").read_bytes(), b"fixture")
+            make(corrupt=True)
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                installer.unpack_speaker_model(root / "model.zip", root / "bad")
+            make(extra="../escape")
+            with self.assertRaisesRegex(ValueError, "path"):
+                installer.unpack_speaker_model(root / "model.zip", root / "unsafe")
+            self.assertFalse((root / "escape").exists())
+
     def test_failed_update_preserves_launcher_and_quoted_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "user's folder"

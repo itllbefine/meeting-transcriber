@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 ROOT = Path(__file__).resolve().parent
 MODEL_ROOT = Path(os.environ.get("MEETING_RECORDER_MODEL_DIR", str(ROOT / "models")))
+DIARIZATION_ROOT = Path(os.environ.get("MEETING_RECORDER_DIARIZATION_DIR", str(MODEL_ROOT)))
 MODEL_NAMES = ("small", "medium", "large-v3")
 MODEL_FILES = ("model.bin", "config.json", "tokenizer.json", "model-info.json")
 os.environ.setdefault("HF_HOME", str(MODEL_ROOT / ".hub"))
@@ -242,7 +243,7 @@ def transcribe(session, language=None, prompt=None, model_name=None, split_chann
             if diarize:
                 from diarization import Diarizer
                 print("Loading local speaker model...", flush=True)
-                diarizer = Diarizer(MODEL_ROOT)
+                diarizer = Diarizer(DIARIZATION_ROOT)
                 metadata["diarization"] = {**diarizer.metadata, "requested_speakers": speakers}
             model = WhisperModel(str(model_path), device="cpu", compute_type="int8", local_files_only=True)
             tracks, hashes = [], {}
@@ -307,7 +308,7 @@ def main():
         if args.command == "download" or (args.command == "models" and args.action == "download"):
             if args.model == "community-1":
                 from diarization import download as download_speakers
-                download_speakers(MODEL_ROOT)
+                download_speakers(DIARIZATION_ROOT)
             else:
                 download(args.model)
         elif args.command == "models":
@@ -319,7 +320,7 @@ def main():
                     default = " (default)" if name == selected_model() else ""
                     print(f"{name}: {status}{default}")
                 from diarization import ready
-                print("community-1 (speaker detection): " + ("downloaded" if ready(MODEL_ROOT) else "not downloaded"))
+                print("community-1 (speaker detection): " + ("downloaded" if ready(DIARIZATION_ROOT) else "not downloaded"))
         else:
             transcribe(args.session, args.language, args.prompt, args.model, args.split_channels, args.output_dir, args.diarize, args.speakers)
     except KeyboardInterrupt:
