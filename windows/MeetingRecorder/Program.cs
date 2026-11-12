@@ -60,11 +60,21 @@ static class Program
     static async Task<int> RunPython(IEnumerable<string> arguments)
     {
         string root = AppContext.BaseDirectory;
-        string python = Path.Combine(root, ".venv", "Scripts", "python.exe");
+        bool bundled = File.Exists(Path.Combine(root, "python", "python.exe"));
+        string python = bundled ? Path.Combine(root, "python", "python.exe")
+                                : Path.Combine(root, ".venv", "Scripts", "python.exe");
         string script = Path.Combine(root, "transcribe.py");
         if (!File.Exists(python) || !File.Exists(script))
             throw new IOException("Run the installer to set up the Python environment.");
         var start = new ProcessStartInfo(python) { UseShellExecute = false };
+        if (bundled)
+        {
+            if (!start.Environment.ContainsKey("MEETING_RECORDER_MODEL_DIR"))
+                start.Environment["MEETING_RECORDER_MODEL_DIR"] = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meeting Transcriber", "models");
+            if (!start.Environment.ContainsKey("MEETING_RECORDER_DIARIZATION_DIR"))
+                start.Environment["MEETING_RECORDER_DIARIZATION_DIR"] = Path.Combine(root, "models");
+        }
         start.ArgumentList.Add(script);
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new IOException("Could not start Python.");
