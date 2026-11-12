@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import winreg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,7 @@ def main():
         for name in ('HF_TOKEN', 'HUGGING_FACE_HUB_TOKEN', 'PYTHONPATH', 'PYTHONHOME'):
             env.pop(name, None)
         def install(log):
+            print('Running setup: ' + log, flush=True)
             subprocess.run([str(SETUP), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
                             '/DIR=' + str(app), '/LOG=' + str(OUT / log)], check=True, env=env)
         install('install.log')
@@ -65,7 +67,16 @@ print('Embedded runtime offline transcription passed')
         assert preferences.read_text() == '{"model":"small"}'
         subprocess.run([str(app / 'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
                         '/LOG=' + str(OUT / 'uninstall.log')], env=env, check=True)
-        assert user_path() == original_path
+        # The original uninstaller process can exit before its temporary child.
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            log = (OUT / 'uninstall.log').read_text(encoding='utf-8-sig', errors='replace')
+            if 'Log closed.' in log:
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError('Uninstaller did not finish within 60 seconds')
+        assert user_path() == original_path, (user_path(), original_path)
         assert sentinel.read_text() == 'preserve'
         assert (models / 'small/model.bin').is_file()
         assert not command.exists()
