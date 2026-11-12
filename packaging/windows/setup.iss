@@ -32,20 +32,38 @@ Name: "{group}\Uninstall Meeting Transcriber"; Filename: "{uninstallexe}"
 
 [Code]
 const StateKey = 'Software\MeetingTranscriberSetup';
-function WithoutEntry(Value, Entry: String): String;
+function HasEntry(Value, Entry: String): Boolean;
 var Part: String; P: Integer;
 begin
-  Result := '';
+  Result := False;
   while Value <> '' do begin
     P := Pos(';', Value);
     if P = 0 then P := Length(Value) + 1;
     Part := Copy(Value, 1, P - 1);
     Delete(Value, 1, P);
-    if CompareText(Trim(Part), Entry) <> 0 then begin
-      if Result <> '' then Result := Result + ';';
-      Result := Result + Part;
+    if CompareText(Trim(Part), Entry) = 0 then begin
+      Result := True;
+      Exit;
     end;
   end;
+end;
+function WithoutEntry(Value, Entry: String): String;
+var Part: String; P: Integer; More, Kept: Boolean;
+begin
+  Result := '';
+  Kept := False;
+  repeat
+    P := Pos(';', Value);
+    More := P <> 0;
+    if not More then P := Length(Value) + 1;
+    Part := Copy(Value, 1, P - 1);
+    Delete(Value, 1, P);
+    if CompareText(Trim(Part), Entry) <> 0 then begin
+      if Kept then Result := Result + ';';
+      Result := Result + Part;
+      Kept := True;
+    end;
+  until not More;
 end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var Value, Entry: String;
@@ -53,7 +71,7 @@ begin
   if CurStep = ssPostInstall then begin
     Entry := ExpandConstant('{app}');
     RegQueryStringValue(HKCU, 'Environment', 'Path', Value);
-    if WithoutEntry(Value, Entry) = Value then begin
+    if not HasEntry(Value, Entry) then begin
       if not RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Entry + ';' + Value) then
         RaiseException('Could not add the command to your PATH.');
       RegWriteStringValue(HKCU, StateKey, 'AddedPath', Entry);

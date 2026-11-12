@@ -17,6 +17,9 @@ def user_path():
 
 
 def main():
+    # Preserve empty entries/trailing separators too, not just ordinary PATHs.
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, 'Path', 0, winreg.REG_EXPAND_SZ, user_path() + ';;')
     original_path = user_path()
     with tempfile.TemporaryDirectory(prefix='meeting setup ') as temporary:
         app = Path(temporary) / 'installed app'
