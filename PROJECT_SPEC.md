@@ -58,3 +58,7 @@ Authorized: include Community-1 weights and attribution in Mac/Windows packages.
 ## Windows simple installer
 
 Authorized: per-user unsigned Windows x64 setup executable with embedded Python, dependencies, small Whisper and Community-1. Installation/first use must work offline with no separately installed Python. Add the command to user PATH and preserve recordings/models/preferences on uninstall. Signing and Windows capture hardware validation remain separate.
+
+## Transcript grouping
+
+Approved: use valid word timestamps for exported bounds and split pauses greater than one second in ordinary and diarized transcripts. Retain recognized text and cross-source overlaps. Preserve original segment bounds and mark fallback reasons when word timings are unusable; do not invent shorter boundaries for an overlong individual word.
