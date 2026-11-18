@@ -12,3 +12,5 @@
 
 - Optional Community-1 diarization of saved files/sessions is authorized. Keep its dependencies optional, disable telemetry before importing pyannote, load models locally, preserve overlap and uncertain attribution, and never commit credentials or model weights. Speaker labels are scoped per source/run.
 - Community-1 bundling is authorized. Keep weights out of Git, publish the credential-free checksummed model ZIP as a versioned release asset, and include it in both platform packages. Preserve upstream cards and attribution. Bundled installations must work without Hugging Face authentication.
+
+- Windows self-contained setup is authorized. Keep the existing script installers working. Ship private Python and local models; test actual setup, offline inference without Python on PATH, repair, and uninstall/PATH cleanup in Windows CI. Preserve user recordings/models on uninstall.

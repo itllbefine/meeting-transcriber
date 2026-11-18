@@ -54,3 +54,7 @@ Approved for Milestone 1: Terminal-launched Swift recorder on macOS 15+, ScreenC
 ## Bundled speaker model
 
 Authorized: include Community-1 weights and attribution in Mac/Windows packages. Install without Hugging Face authentication; retain weights as a versioned release asset outside Git. Initial Python/Whisper setup still needs internet.
+
+## Windows simple installer
+
+Authorized: per-user unsigned Windows x64 setup executable with embedded Python, dependencies, small Whisper and Community-1. Installation/first use must work offline with no separately installed Python. Add the command to user PATH and preserve recordings/models/preferences on uninstall. Signing and Windows capture hardware validation remain separate.

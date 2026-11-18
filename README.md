@@ -5,6 +5,27 @@ macOS 15+ is the initial platform. Windows x64 capture is experimental and needs
 real-device validation. Both live in this repository and use the same CAF session
 files and Python transcription/export code.
 
+## Windows setup executable
+
+Download the [verified Windows setup package](https://github.com/itllbefine/meeting-transcriber/actions/runs/43312295075/artifacts/13987241896) (about 851 MB; requires repository access).
+The **Build Windows installer** workflow produces
+`Meeting-Transcriber-Windows-x64-Setup.exe`. Download its artifact, extract the
+ZIP, and double-click the setup executable. This is an unsigned test installer
+for Windows x64. It installs for the current user without administrator access.
+
+It includes a private Python runtime, dependencies, the small Whisper model and
+Community-1 speaker detection. No Python installation, Hugging Face account or
+network connection is needed during setup or first use. Downloading larger
+Whisper models later requires internet.
+
+Open a new PowerShell window after setup and run `meeting-recorder --meters`.
+A **Meeting Transcriber Terminal** Start-menu shortcut also opens command help.
+Recordings go to Documents/Meeting Recordings. Uninstall through Windows Settings;
+recordings, downloaded models and model preferences are retained. The installer
+removes its own PATH entry and leaves other PATH entries intact.
+
+The existing script-based packages below remain available for Mac and developers.
+
 ## Install a test package
 
 Download the Apple-silicon Mac or Windows x64 package from the **Build test packages** GitHub
