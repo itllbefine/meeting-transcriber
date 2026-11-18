@@ -7,7 +7,7 @@ files and Python transcription/export code.
 
 ## Windows setup executable
 
-Download the [verified Windows setup package](https://github.com/itllbefine/meeting-transcriber/actions/runs/43312295075/artifacts/13987241896) (about 851 MB; requires repository access).
+Download the [verified Windows setup package](https://github.com/itllbefine/meeting-transcriber/actions/runs/44368887140/artifacts/14459750694) (about 851 MB; requires repository access).
 The **Build Windows installer** workflow produces
 `Meeting-Transcriber-Windows-x64-Setup.exe`. Download its artifact, extract the
 ZIP, and double-click the setup executable. This is an unsigned test installer

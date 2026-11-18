@@ -14,3 +14,4 @@
 - Community-1 bundling is authorized. Keep weights out of Git, publish the credential-free checksummed model ZIP as a versioned release asset, and include it in both platform packages. Preserve upstream cards and attribution. Bundled installations must work without Hugging Face authentication.
 
 - Windows self-contained setup is authorized. Keep the existing script installers working. Ship private Python and local models; test actual setup, offline inference without Python on PATH, repair, and uninstall/PATH cleanup in Windows CI. Preserve user recordings/models on uninstall.
+- Windows invalid-QPC fallback must retain a fixed device-frame anchor, emit an estimated-alignment warning, and record timing diagnostics. Do not claim hardware synchronization from synthetic tests or silently suppress counter resets/discontinuities.
