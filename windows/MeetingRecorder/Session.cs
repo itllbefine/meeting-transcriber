@@ -120,12 +120,12 @@ sealed class Session : IDisposable
         foreach (var writer in writers) writer.Flush();
     }
 
-    public void Report(string state, string? reason = null)
+    public void Report(string state, string? reason = null, CaptureClock[]? timing = null)
     {
         var manifest = new
         {
             version = 1, state, started, sampleRate = Rate,
-            framesWrittenPerTrack = Frames, files = names, routes, reason,
+            framesWrittenPerTrack = Frames, files = names, routes, reason, timing,
             sources = new { mic = Health[0], system = Health[1] }
         };
         string path = Path.Combine(DirectoryPath, "session.json");

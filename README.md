@@ -189,3 +189,10 @@ attribution need human review, especially for short or overlapping recordings.
 Automatic post-recording transcription remains unchanged; diarization is opt-in
 when retranscribing saved audio. Community-1 is bundled in test packages with attribution and license notices.
 Credentials and model weights are never committed to Git. Long recordings use memory for the decoded source waveform.
+
+Windows devices that return unusable capture timestamps use device-frame timing
+with a warning that cross-track alignment is estimated. This avoids an immediate
+clock-window abort, but synchronization must be checked on that device. Timing
+mode and initial clock readings are retained in `session.json`. Device resets,
+reported timestamp errors, discontinuities and excessive timing divergence still
+stop recording and retain an incomplete session.

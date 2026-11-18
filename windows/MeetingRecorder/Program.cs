@@ -98,6 +98,8 @@ static class Program
         Console.CancelKeyPress += handler;
         WasapiRecorder? mic = null, system = null;
         long origin = Clock();
+        var clocks = new CaptureClock[] { new(), new() };
+        var warnings = new ConcurrentQueue<string>();
         try
         {
             mic = new WasapiRecorderBuilder().WithDevice(input)
@@ -109,22 +111,28 @@ static class Program
                     || recorder.WaveFormat.Encoding != WaveFormatEncoding.IeeeFloat)
                     throw new IOException("Device did not accept stereo 48 kHz Float32 capture.");
             var received = new bool[2];
-            void Receive(int source, ReadOnlySpan<byte> bytes, AudioClientBufferFlags flags, long qpc)
+            void Receive(int source, ReadOnlySpan<byte> bytes, AudioClientBufferFlags flags, long deviceFrame, long qpc)
             {
                 if ((flags & AudioClientBufferFlags.TimestampError) != 0)
                 { errors.Enqueue("WASAPI reported an invalid timestamp."); return; }
                 if ((flags & AudioClientBufferFlags.DataDiscontinuity) != 0 && received[source])
                     errors.Enqueue("WASAPI reported a recording discontinuity.");
                 received[source] = true;
-                if (Math.Abs(qpc - Clock()) > 40000000) { errors.Enqueue("Capture timestamp outside clock window."); return; }
                 if (bytes.Length % 8 != 0) { errors.Enqueue("Unexpected PCM packet size."); return; }
+                if (bytes.Length == 0) return;
+                long start;
+                bool estimated = clocks[source].EstimatedAlignment;
+                try { start = clocks[source].Map(qpc, deviceFrame, Clock(), bytes.Length / 8, origin); }
+                catch (Exception e) { errors.Enqueue(e.Message); return; }
+                if (!estimated && clocks[source].EstimatedAlignment)
+                    warnings.Enqueue($"{(source == 0 ? "Mic" : "System")}: driver timestamps are unusable. Recording with estimated cross-track alignment; check synchronization before relying on it.");
                 var samples = MemoryMarshal.Cast<byte, float>(bytes).ToArray();
                 if ((flags & AudioClientBufferFlags.Silent) != 0) Array.Clear(samples);
-                if (!queue.Writer.TryWrite(new Packet(source, Frame(qpc, origin), samples)))
+                if (!queue.Writer.TryWrite(new Packet(source, start, samples)))
                     errors.Enqueue("Recording queue overflow.");
             }
-            mic.DataAvailable += (bytes, flags, _, qpc) => Receive(0, bytes, flags, qpc);
-            system.DataAvailable += (bytes, flags, _, qpc) => Receive(1, bytes, flags, qpc);
+            mic.DataAvailable += (bytes, flags, device, qpc) => Receive(0, bytes, flags, device, qpc);
+            system.DataAvailable += (bytes, flags, device, qpc) => Receive(1, bytes, flags, device, qpc);
             mic.RecordingStopped += (_, e) => { if (e.Exception != null) errors.Enqueue(e.Exception.Message); else if (!stopped.IsCancellationRequested) errors.Enqueue("Audio source stopped unexpectedly."); };
             system.RecordingStopped += (_, e) => { if (e.Exception != null) errors.Enqueue(e.Exception.Message); else if (!stopped.IsCancellationRequested) errors.Enqueue("Audio source stopped unexpectedly."); };
             origin = Clock();
@@ -135,6 +143,7 @@ static class Program
             while (!stopped.IsCancellationRequested)
             {
                 await Task.Delay(100);
+                while (warnings.TryDequeue(out var warning)) Console.Error.WriteLine("\nWarning: " + warning);
                 if (errors.TryDequeue(out var error)) throw new IOException(error);
                 using var currentInput = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia);
                 using var currentOutput = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
@@ -143,7 +152,7 @@ static class Program
                 while (queue.Reader.TryRead(out var packet)) session.Add(packet);
                 long frame = Frame(Clock(), origin);
                 session.FlushTo(Math.Max(0, frame - Session.Rate));
-                if (frame - checkpoint >= Session.Rate * 5) { session.Report("incomplete"); checkpoint = frame; }
+                if (frame - checkpoint >= Session.Rate * 5) { session.Report("incomplete", timing: clocks); checkpoint = frame; }
                 if (meters && !Console.IsOutputRedirected)
                     Console.Write($"\r{session.Frames / Session.Rate}s saved | Mic {session.Peaks[0]:F3} | System {session.Peaks[1]:F3} | Mix {session.Peaks[2]:F3}   ");
             }
@@ -156,13 +165,13 @@ static class Program
             if (session.Health.Any(h => h.Packets == 0))
                 throw new IOException("A source supplied no buffers. Play system audio during the test.");
             session.Dispose();
-            session.Report("complete");
+            session.Report("complete", timing: clocks);
             Console.WriteLine($"\nSaved {session.Frames} frames per track.");
             return session.DirectoryPath;
         }
         catch (Exception error)
         {
-            session.Report("incomplete", error.Message);
+            session.Report("incomplete", error.Message, clocks);
             throw new IOException($"Audio retained at {session.DirectoryPath}. {error.Message}", error);
         }
         finally
@@ -176,6 +185,7 @@ static class Program
 
     static void SelfTest()
     {
+        CaptureClock.SelfTest();
         string root = Path.Combine(Path.GetTempPath(), "meeting-check-" + Path.GetRandomFileName());
         try
         {
