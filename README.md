@@ -196,3 +196,8 @@ clock-window abort, but synchronization must be checked on that device. Timing
 mode and initial clock readings are retained in `session.json`. Device resets,
 reported timestamp errors, discontinuities and excessive timing divergence still
 stop recording and retain an incomplete session.
+
+Transcript entries use available word timestamps and split at pauses longer than
+one second. JSON retains original ASR segment bounds and marks segment-timing
+fallbacks when word timestamps are unavailable, invalid, or disagree with the
+segment text. This does not correct an erroneous timestamp on an individual word.

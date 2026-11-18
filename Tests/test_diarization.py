@@ -19,6 +19,36 @@ class AttributionTests(unittest.TestCase):
         self.assertTrue(all(s['source']=='mic' for s in result))
         self.assertEqual(len(turns), 3)
 
+    def test_word_bounds_pause_split_and_source_overlap(self):
+        words = [Obj(start=3, end=3.4, word=" Hello,"),
+                 Obj(start=3.5, end=4, word=" world."),
+                 Obj(start=60, end=61, word=" Again!")]
+        segment = Obj(start=2.99, end=63.16, text=" Hello, world. Again!", words=words)
+        for turns in (None, [{"start":0,"end":70,"speaker":"Speaker 1"}]):
+            result = attribute([segment], turns, "mic", "Mic")
+            self.assertEqual([(s['start'],s['end']) for s in result], [(3,4),(60,61)])
+            self.assertEqual([s['text'] for s in result], ['Hello, world.', 'Again!'])
+            self.assertEqual(sum(len(s['words']) for s in result), 3)
+            self.assertTrue(all(s['timing']=='words' for s in result))
+        from transcribe import merge
+        mic = attribute([segment], None, 'mic','Mic')
+        system = attribute([Obj(start=3.2,end=3.8,text='Yes',words=None)], None,'system','System')
+        merged = merge([mic, system])
+        self.assertGreater(merged[0]['end'], merged[1]['start'])
+
+    def test_fallback_invalid_missing_or_mismatched_words(self):
+        cases = [None, [Obj(start=float('nan'),end=4,word=' Hello')],
+                 [Obj(start=5,end=4,word=' Hello')],
+                 [Obj(start=3,end=4,word=' Different')]]
+        for words in cases:
+            result = attribute([Obj(start=2,end=63,text=' Hello',words=words)], None,'mic','Mic')[0]
+            self.assertEqual((result['start'], result['end'], result['text']), (2,63,'Hello'))
+            self.assertEqual(result['timing'],'segment_fallback')
+            self.assertEqual(result['words'], [])
+        # A genuinely broad word is retained for diagnosis, never shortened arbitrarily.
+        result = attribute([Obj(start=2,end=63,text=' Hello',words=[Obj(start=3,end=61,word=' Hello')])],None,'mic','Mic')
+        self.assertEqual(result[0]['end'],61)
+
     def test_no_words_silence_and_source_scope(self):
         segment = Obj(start=1, end=2, text=' hello', words=None)
         self.assertEqual(attribute([], [], 'audio-1','Audio 1'), [])

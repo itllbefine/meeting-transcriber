@@ -1,6 +1,7 @@
 """Optional local Community-1 inference and conservative word attribution."""
 import importlib.metadata
 import json
+import math
 import os
 import warnings
 from pathlib import Path
@@ -71,27 +72,56 @@ class Diarizer:
         return result
 
 
-def attribute(segments, turns, source, label):
-    """Split on word-level attribution changes without duplicating recognized text.
+PAUSE_SECONDS = 1.0
 
-    More than one intersecting speaker is conservatively marked ambiguous, even
-    at a turn boundary. No intersection is unknown; never infer a nearby speaker.
+
+def timed_units(segment):
+    words = getattr(segment, "words", None)
+    reason = "missing_word_timestamps"
+    if words:
+        units = [(w.start, w.end, w.word) for w in words]
+        valid = all(isinstance(t, (int, float)) and math.isfinite(t)
+                    for start, end, _ in units for t in (start, end))
+        valid = valid and all(0 <= start <= end for start, end, _ in units)
+        valid = valid and all(a[0] <= b[0] and a[1] <= b[1] for a, b in zip(units, units[1:]))
+        if valid:
+            if "".join(text for _, _, text in units).strip() == segment.text.strip():
+                return units, None
+            reason = "word_text_mismatch"
+        else:
+            reason = "invalid_word_timestamps"
+    return [(segment.start, segment.end, segment.text)], reason
+
+
+def attribute(segments, turns, source, label):
+    """Group timed words by speaker and pauses; turns=None retains source labels.
+
+    Retain source segment bounds when word timing/text is unusable, explicitly
+    marking that fallback. Never invent word boundaries or trim a long word.
     """
     result = []
     for segment in segments:
-        words = getattr(segment, "words", None)
-        units = [(w.start, w.end, w.word) for w in words] if words else [(segment.start, segment.end, segment.text)]
+        units, fallback = timed_units(segment)
         current = None
         for start, end, text in units:
-            candidates = sorted({t["speaker"] for t in turns if min(end, t["end"]) > max(start, t["start"])})
+            candidates = sorted({t["speaker"] for t in (turns or []) if min(end, t["end"]) > max(start, t["start"])})
             attribution = "assigned" if len(candidates) == 1 else "ambiguous" if candidates else "unknown"
             speaker = candidates[0] if len(candidates) == 1 else " / ".join(candidates) + " (uncertain)" if candidates else "Unknown speaker"
-            key = (speaker, attribution)
-            word = {"start": start, "end": end, "text": text, "speaker_candidates": candidates}
-            if current is None or current["key"] != key:
-                current = {"key": key, "source": source, "speaker": f"{label} · {speaker}",
+            key = (speaker, attribution) if turns is not None else (label, None)
+            word = {"start": start, "end": end, "text": text}
+            if turns is not None:
+                word["speaker_candidates"] = candidates
+            if current is None or current["key"] != key or start - current["end"] > PAUSE_SECONDS:
+                current = {"key": key, "source": source,
+                           "speaker": f"{label} · {speaker}" if turns is not None else label,
                            "sequence": len(result), "start": start, "end": end, "text": text,
-                           "attribution": attribution, "words": [word]}
+                           "timing": "segment_fallback" if fallback else "words",
+                           "asr_segment": {"start": segment.start, "end": segment.end},
+                           "words": [] if fallback else [word]}
+                if fallback:
+                    current["timing_fallback_reason"] = fallback
+                if turns is not None:
+                    current["attribution"] = attribution
                 result.append(current)
             else:
                 current["end"] = end

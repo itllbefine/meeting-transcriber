@@ -12,6 +12,7 @@ import tempfile
 import wave
 from contextlib import ExitStack
 from dataclasses import dataclass
+from diarization import PAUSE_SECONDS, attribute
 
 ROOT = Path(__file__).resolve().parent
 MODEL_ROOT = Path(os.environ.get("MEETING_RECORDER_MODEL_DIR", str(ROOT / "models")))
@@ -230,7 +231,7 @@ def transcribe(session, language=None, prompt=None, model_name=None, split_chann
             "input": str(session), "timeline_origin_seconds": origin,
             "settings": {"language": language, "initial_prompt": prompt, "task": "transcribe",
                          "device": "cpu", "compute_type": "int8", "beam_size": 5,
-                         "vad_filter": True, "word_timestamps": True, "split_channels": split_channels},
+                         "vad_filter": True, "word_timestamps": True, "pause_split_seconds": PAUSE_SECONDS, "split_channels": split_channels},
             "sources": {},
         }
         if output is None and session.is_file():
@@ -257,14 +258,11 @@ def transcribe(session, language=None, prompt=None, model_name=None, split_chann
                 segments = list(segments)
                 turns = None
                 if diarizer:
-                    from diarization import attribute
                     print(f"Detecting speakers in {source.label}...", flush=True)
                     turns = diarizer.run(source.audio, speakers)
                     track = attribute(segments, turns, source.id, source.label)
                 else:
-                    track = [{"source": source.id, "speaker": source.label, "sequence": index,
-                              "start": segment.start, "end": segment.end, "text": segment.text.strip()}
-                             for index, segment in enumerate(segments)]
+                    track = attribute(segments, None, source.id, source.label)
                 tracks.append(track)
                 metadata["sources"][source.id] = {
                     "file": str(source.original), "sha256": hashes[source.original],
